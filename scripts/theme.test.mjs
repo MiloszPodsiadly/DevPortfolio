@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const styles = readFileSync('src/styles/globals.css', 'utf8');
+const nightfallStyles = readFileSync('src/styles/nightfall.css', 'utf8');
+const quietStudioStyles = readFileSync('src/styles/quiet-studio.css', 'utf8');
+const canvasStyles = readFileSync('src/styles/portfolio-canvas.css', 'utf8');
 const notFound = readFileSync('public/404.html', 'utf8');
 const buildScript = readFileSync('scripts/build.mjs', 'utf8');
 
@@ -35,6 +38,16 @@ function contrastRatio(foreground, background) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
+function brightenHex(hex, factor) {
+  return `#${[1, 3, 5]
+    .map((offset) =>
+      Math.min(255, Math.round(parseInt(hex.slice(offset, offset + 2), 16) * factor))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
 describe('Blue/Violet Nightfall theme contract', () => {
   it('centralizes the approved palette in Tailwind 4 theme variables', () => {
     expect(styles).toMatch(/@theme\s*\{/);
@@ -58,13 +71,37 @@ describe('Blue/Violet Nightfall theme contract', () => {
     }
   });
 
-  it('uses AA contrast for body text, button text and the visible focus ring', () => {
+  it('uses AA contrast for body text, CTA gradient stops and the visible focus ring', () => {
     expect(contrastRatio('#F4F7FF', '#070D20')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#BECBE8', '#070D20')).toBeGreaterThanOrEqual(4.5);
-    for (const buttonStop of ['#4E8CFF', '#9568F9']) {
-      expect(contrastRatio('#070D20', buttonStop)).toBeGreaterThanOrEqual(4.5);
+    for (const buttonStop of ['#064C72', '#123D9F', '#4A2B9B', '#792B87']) {
+      expect(contrastRatio('#F9FBFF', buttonStop)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio('#F9FBFF', brightenHex(buttonStop, 1.08))).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrastRatio('#70B7FF', '#070D20')).toBeGreaterThanOrEqual(3);
-    expect(styles).toContain('outline: 3px solid var(--color-ice-blue);');
+    expect(styles).toContain('outline: var(--focus-ring-width) solid var(--theme-focus);');
+    expect(nightfallStyles).toContain('filter: brightness(1.08);');
+    expect(canvasStyles).toContain(
+      'background: linear-gradient(105deg, #064c72, #123d9f 54%, #4a2b9b 85%, #792b87);',
+    );
+  });
+});
+
+describe('Quiet Studio theme contrast contract', () => {
+  it('uses AA contrast for normal and muted text, chips, links, controls and focus', () => {
+    expect(contrastRatio('#202831', '#F5F3EF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#52606B', '#F5F3EF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#345C82', '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#394550', '#F5F7F8')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#394550', '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#394550', '#FFFFFF')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', '#345C82')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#FFFFFF', '#294B6B')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#345C82', '#F5F3EF')).toBeGreaterThanOrEqual(3);
+
+    const activeStyles = `${quietStudioStyles}\n${readFileSync('src/styles/theme-tokens.css', 'utf8')}`;
+    for (const renderedColor of ['#202831', '#52606b', '#345c82', '#394550', '#294b6b']) {
+      expect(activeStyles.toLowerCase()).toContain(renderedColor);
+    }
   });
 });

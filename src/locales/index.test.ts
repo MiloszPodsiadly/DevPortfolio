@@ -9,6 +9,8 @@ import {
 } from '../content/profile';
 import type { Project } from '../content/profile';
 
+const fraudPlatform = projects.find(({ slug }) => slug === 'fraud-detection-platform') as Project;
+
 describe('locale contract', () => {
   it('accepts only the supported locales and maps paths deterministically', () => {
     expect(isLocale('en')).toBe(true);
@@ -49,10 +51,11 @@ describe('future content links', () => {
     expect(validateExternalUrl('not a URL')).toBe(false);
   });
 
-  it('validates four published projects with matching English and Polish slugs', () => {
+  it('validates five published projects with matching English and Polish slugs', () => {
     expect(projects.map((project) => project.slug)).toEqual([
       'fraud-detection-platform',
       'stockrescue-ai',
+      'toolycity',
       'chess-project',
       'library',
     ]);
@@ -60,12 +63,12 @@ describe('future content links', () => {
   });
 
   it('rejects a duplicate slug and a missing project translation', () => {
-    expect(validateProjectManifest([projects[0], projects[0], projects[2], projects[3]])).toContain(
+    expect(validateProjectManifest([fraudPlatform, fraudPlatform, ...projects.slice(2)])).toContain(
       'Project slugs must be unique.',
     );
     const missingPolish = {
-      ...projects[0],
-      content: { en: projects[0].content.en },
+      ...fraudPlatform,
+      content: { en: fraudPlatform.content.en },
     } as unknown as Project;
     expect(validateProject(missingPolish)).toContain(
       'Missing project translation pl: fraud-detection-platform',
@@ -74,10 +77,10 @@ describe('future content links', () => {
 
   it('rejects excluded project copy', () => {
     const excludedCopy = {
-      ...projects[0],
+      ...fraudPlatform,
       content: {
-        ...projects[0].content,
-        en: { ...projects[0].content.en, summary: 'HopOn Netherlands works with food delivery.' },
+        ...fraudPlatform.content,
+        en: { ...fraudPlatform.content.en, summary: 'HopOn Netherlands works with food delivery.' },
       },
     };
     expect(validateProject(excludedCopy)).toContain(

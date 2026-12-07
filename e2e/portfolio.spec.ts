@@ -1,12 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 const locales = [
   {
     locale: 'en',
     path: '/en/',
     introduction: 'I build applications',
-    portraitAlt: 'Portrait of Miłosz Podsiadły',
     projectsCta: 'View projects',
     interestTitles: ['Games', 'Science & Fantasy', 'Technology'],
   },
@@ -14,47 +13,27 @@ const locales = [
     locale: 'pl',
     path: '/pl/',
     introduction: 'Tworzę aplikacje',
-    portraitAlt: 'Portret Miłosza Podsiadłego',
     projectsCta: 'Zobacz projekty',
     interestTitles: ['Gry', 'Nauka i fantastyka', 'Technologia'],
   },
 ] as const;
+const themeStorageKey = 'devportfolio.theme.v1';
+type ThemeAtFirstPaint = { theme: string | null; color: string | null };
 const responsiveSizes = [
-  { width: 320, height: 760 },
+  { width: 320, height: 568 },
   { width: 375, height: 812 },
   { width: 390, height: 844 },
   { width: 430, height: 932 },
+  { width: 640, height: 900 },
   { width: 768, height: 1024 },
   { width: 820, height: 900 },
   { width: 821, height: 900 },
   { width: 1024, height: 768 },
-  { width: 1280, height: 800 },
+  { width: 1280, height: 720 },
   { width: 1440, height: 900 },
   { width: 1920, height: 1080 },
+  { width: 2560, height: 1440 },
 ] as const;
-
-async function sceneComposition(page: Page) {
-  return page.evaluate(() => {
-    const canvas = document.querySelector('.portfolio-shell')!.getBoundingClientRect();
-    return [
-      '.hero-workspace',
-      'h1',
-      '.hero-portrait',
-      '#projects',
-      '#about',
-      '#technologies',
-      '#social',
-    ].map((selector) => {
-      const bounds = document.querySelector(selector)!.getBoundingClientRect();
-      return {
-        left: (bounds.left - canvas.left) / canvas.width,
-        top: (bounds.top - canvas.top) / canvas.height,
-        width: bounds.width / canvas.width,
-        height: bounds.height / canvas.height,
-      };
-    });
-  });
-}
 
 for (const pageSpec of locales) {
   test(`${pageSpec.locale} prerender, hydration, assets and mobile layout`, async ({ page }) => {
@@ -78,38 +57,73 @@ for (const pageSpec of locales) {
     await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
     await expect(page.locator('h1')).toContainText('Junior Software Developer');
     await expect(page.locator('.intro-copy')).toContainText(pageSpec.introduction);
-    const portrait = page.getByRole('img', { name: pageSpec.portraitAlt });
-    await expect(portrait).toBeVisible();
-    await expect(portrait).toHaveAttribute('src', '/assets/portraits/hero-960.webp');
-    await expect
-      .poll(() => portrait.evaluate((image) => (image as HTMLImageElement).naturalWidth))
-      .toBeGreaterThan(0);
-    await expect(page.locator('.project-card')).toHaveCount(4);
+    await expect(page.locator('img[src*="/assets/portraits/"]')).toHaveCount(0);
+    await expect(page.locator('.hero-workspace')).toBeVisible();
+    await expect(page.locator('.project-card')).toHaveCount(5);
+    await expect(page.locator('.project-card h3')).toHaveText([
+      'Fraud Detection Platform',
+      'StockRescue AI',
+      'ToolyCity',
+      'Chess Project',
+      'Library',
+    ]);
+    await expect(
+      page.locator('.project-card-actions a[target="_blank"][rel="noopener noreferrer"]'),
+    ).toHaveCount(5);
+    expect(
+      await page
+        .locator('.project-card-actions a')
+        .evaluateAll((links) => links.map((link) => (link as HTMLAnchorElement).href)),
+    ).toEqual([
+      'https://github.com/MiloszPodsiadly/fraud-detection-platform',
+      'https://github.com/MiloszPodsiadly/StockRescue',
+      'https://github.com/MiloszPodsiadly/ToolyCity',
+      'https://github.com/MiloszPodsiadly/chess-project',
+      'https://github.com/MiloszPodsiadly/Library',
+    ]);
+    const toolycityCard = page.locator('.project-card').filter({
+      has: page.getByRole('heading', { name: 'ToolyCity' }),
+    });
+    await expect(toolycityCard.getByText('In development', { exact: true })).toHaveCount(0);
+    await expect(toolycityCard.getByText('W trakcie rozwoju', { exact: true })).toHaveCount(0);
+    await expect(toolycityCard.locator('a[href*="/tree/"]')).toHaveCount(0);
+    for (const technology of ['TypeScript', 'React', 'MapLibre GL JS']) {
+      await expect(toolycityCard.getByText(technology, { exact: true })).toBeVisible();
+    }
+    await expect(toolycityCard.locator('.technology-icon')).toHaveCount(13);
     await expect(page.locator('.interest-card h3')).toHaveText([...pageSpec.interestTitles]);
     await expect(page.locator('.interest-illustration')).toHaveCount(3);
+    const interestArtwork = page.locator('.interest-illustration');
+    for (let index = 0; index < (await interestArtwork.count()); index += 1) {
+      const artwork = interestArtwork.nth(index);
+      await artwork.scrollIntoViewIfNeeded();
+      await expect(artwork).toHaveAttribute('data-art-ready', 'true');
+    }
     await expect
       .poll(() =>
         page
           .locator('.interest-illustration')
-          .evaluateAll((images) =>
-            images.every(
-              (image) =>
-                (image as HTMLImageElement).complete &&
-                (image as HTMLImageElement).naturalWidth > 0,
+          .evaluateAll((artwork) =>
+            artwork.every((element) =>
+              getComputedStyle(element).backgroundImage.includes('/assets/interests/'),
             ),
           ),
       )
       .toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await expect(page.getByRole('link', { name: pageSpec.projectsCta })).toHaveAttribute(
       'href',
-      'https://github.com/MiloszPodsiadly',
+      '#projects',
     );
     await expect(page.locator('a[href="#"]')).toHaveCount(0);
     await expect(page.locator('.mobile-menu-toggle')).toHaveCount(0);
     await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
     await expect(page.locator('h1')).toHaveCount(1);
     await expect(page.locator('script[type="module"][src^="/assets/"]')).toHaveCount(1);
+    await expect(page.locator('script[src="/theme-bootstrap.js"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href^="/assets/"]')).toHaveCount(1);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+    await expect(page.locator('html')).toHaveAttribute('data-theme-ready', 'true');
 
     await page.reload();
     await expect(page.locator('h1')).toContainText('Junior Software Developer');
@@ -123,147 +137,302 @@ for (const pageSpec of locales) {
 
   test(`${pageSpec.locale} has no automated accessibility violations`, async ({ page }) => {
     await page.goto(pageSpec.path);
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations).toEqual([]);
+
+    for (const theme of ['nightfall', 'quiet-studio'] as const) {
+      if (theme === 'quiet-studio') {
+        await page.getByRole('button', { name: 'Quiet Studio' }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      }
+
+      for (const viewport of [
+        { width: 1280, height: 720 },
+        { width: 390, height: 844 },
+      ]) {
+        await page.setViewportSize(viewport);
+        const results = await new AxeBuilder({ page }).analyze();
+        expect(results.violations, `${pageSpec.locale}/${theme}/${viewport.width}`).toEqual([]);
+      }
+    }
   });
 
-  test(`${pageSpec.locale} responsive smoke across required breakpoints`, async ({ page }) => {
+  test(`${pageSpec.locale} primary CTA keeps readable contrast across both themes`, async ({
+    page,
+  }) => {
+    await page.goto(pageSpec.path);
+
+    for (const theme of ['nightfall', 'quiet-studio'] as const) {
+      if (theme === 'quiet-studio') {
+        await page.getByRole('button', { name: 'Quiet Studio' }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      }
+
+      const cta = page.getByRole('link', {
+        name: pageSpec.locale === 'en' ? 'View projects' : 'Zobacz projekty',
+      });
+      for (const state of ['rest', 'hover'] as const) {
+        if (state === 'hover') await cta.hover();
+        const contrast = await cta.evaluate((element) => {
+          const colorChannels = (value: string) => {
+            const match = value.match(/rgba?\(([^)]+)\)/i);
+            if (!match) throw new Error(`Could not read rendered color: ${value}`);
+            return match[1]
+              .split(/[\s,/]+/)
+              .filter(Boolean)
+              .slice(0, 3)
+              .map((channel) => Number.parseFloat(channel));
+          };
+          const style = getComputedStyle(element);
+          const foreground = colorChannels(style.color);
+          const gradientColors = [...style.backgroundImage.matchAll(/rgba?\(([^)]+)\)/gi)].map(
+            (match) =>
+              match[1]
+                .split(/[\s,/]+/)
+                .filter(Boolean)
+                .slice(0, 3)
+                .map((channel) => Number.parseFloat(channel)),
+          );
+          const stopColors = gradientColors.length
+            ? gradientColors
+            : [colorChannels(style.backgroundColor)];
+          const samples = [...stopColors];
+          for (let index = 0; index < stopColors.length - 1; index += 1) {
+            for (let step = 1; step < 10; step += 1) {
+              const progress = step / 10;
+              samples.push(
+                stopColors[index].map(
+                  (channel, channelIndex) =>
+                    channel + (stopColors[index + 1][channelIndex] - channel) * progress,
+                ),
+              );
+            }
+          }
+
+          const brightness = Number(style.filter.match(/brightness\(([\d.]+)\)/)?.[1] ?? 1);
+          const luminance = (channels: number[]) => {
+            const [red, green, blue] = channels.map((channel) => {
+              const srgb = Math.min(255, channel * brightness) / 255;
+              return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+          };
+          const foregroundLuminance = luminance(foreground);
+          const ratios = samples.map((background) => {
+            const backgroundLuminance = luminance(background);
+            return (
+              (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) /
+              (Math.min(foregroundLuminance, backgroundLuminance) + 0.05)
+            );
+          });
+          return {
+            color: style.color,
+            backgroundImage: style.backgroundImage,
+            minimum: Math.min(...ratios),
+          };
+        });
+
+        expect(
+          contrast.minimum,
+          `${pageSpec.locale}/${theme}/${state}: ${JSON.stringify(contrast)}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+
+      await page.mouse.move(0, 0);
+    }
+  });
+
+  test(`${pageSpec.locale} responsive grid and content fit across both themes`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 320, height: 760 });
     await page.goto(pageSpec.path);
 
-    await page.setViewportSize({ width: 1920, height: 900 });
-    const baseline = await sceneComposition(page);
-
-    for (const { width, height } of responsiveSizes) {
-      await page.setViewportSize({ width, height });
-      await expect(page.locator('.intro-copy')).toBeVisible();
-      await expect(page.getByRole('link', { name: pageSpec.projectsCta })).toBeVisible();
-      await expect(page.locator('#projects')).toBeVisible();
-      await expect(page.locator('#about')).toBeVisible();
-      await expect(page.locator('#technologies')).toBeVisible();
-      await expect(page.locator('#social')).toBeVisible();
-      await expect(page.locator('footer')).toHaveCount(0);
-      const alignedPanels = await page.evaluate(() => {
-        const panels = [
-          document.querySelector('#projects')!,
-          document.querySelector('#about')!,
-          document.querySelector('#technologies')!,
-        ].map((panel) => panel.getBoundingClientRect());
-        const first = panels[0];
-        return panels.every(
-          (panel) =>
-            Math.abs(panel.height - first.height) < 1 &&
-            Math.abs(panel.top - first.top) < 1 &&
-            Math.abs(panel.bottom - first.bottom) < 1,
-        );
+    for (const theme of ['nightfall', 'quiet-studio'] as const) {
+      if (theme === 'quiet-studio') {
+        await page.getByRole('button', { name: 'Quiet Studio' }).click();
+      }
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const themeNavigation = page.getByRole('group', {
+        name: pageSpec.locale === 'en' ? 'Choose a visual theme' : 'Wybierz motyw wizualny',
       });
-      expect(alignedPanels).toBe(true);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        width,
+      await expect(themeNavigation).toBeVisible();
+      await expect(
+        themeNavigation.getByRole('button', {
+          name: theme === 'nightfall' ? 'Nightfall' : 'Quiet Studio',
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
+      expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe(
+        theme === 'nightfall' ? '#070D20' : '#F5F3EF',
       );
-      if (width === 320 || width === 820) {
-        const ctaBounds = await page
-          .getByRole('link', { name: pageSpec.projectsCta })
-          .evaluate((link) => link.getBoundingClientRect().toJSON());
-        expect(ctaBounds.left).toBeGreaterThanOrEqual(0);
-        expect(ctaBounds.right).toBeLessThanOrEqual(width);
-
-        const projectCards = await page.locator('.project-card').evaluateAll((cards) =>
-          cards.map((card) => {
-            const bounds = card.getBoundingClientRect();
-            const image = card.querySelector('img');
-            const imageBounds = image?.getBoundingClientRect();
-            const artworkBounds = card.querySelector('.project-card-art')?.getBoundingClientRect();
-            const repositoryLink = card.querySelector('.project-card-actions a');
-            const linkBounds = repositoryLink?.getBoundingClientRect();
-            return {
-              hasLoadedImage: Boolean(image?.complete && image.naturalWidth > 0),
-              illustrationFits:
-                Boolean(imageBounds && artworkBounds) &&
-                imageBounds.width <= artworkBounds.width + 1 &&
-                imageBounds.height <= artworkBounds.height + 1,
-              hasRepositoryLink: Boolean(repositoryLink),
-              contentFits:
-                card.scrollWidth <= card.clientWidth + 1 &&
-                card.scrollHeight <= card.clientHeight + 1,
-              repositoryLinkFits:
-                Boolean(linkBounds) &&
-                linkBounds.left >= bounds.left - 1 &&
-                linkBounds.right <= bounds.right + 1 &&
-                linkBounds.bottom <= bounds.bottom + 1,
-            };
+      expect(
+        await page.locator('html').evaluate((element) => getComputedStyle(element).colorScheme),
+      ).toBe(theme === 'nightfall' ? 'dark' : 'light');
+      await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
+      await expect(page.locator('h1')).toHaveCount(1);
+      await expect(page.locator('.project-card')).toHaveCount(5);
+      const themeButtonWidths = await page
+        .locator('.theme-switcher button')
+        .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
+      expect(Math.abs(themeButtonWidths[0] - themeButtonWidths[1])).toBeLessThanOrEqual(1);
+      const controlDimensions = await page
+        .locator('.theme-switcher button, .language-nav a')
+        .evaluateAll((controls) =>
+          controls.map((control) => {
+            const bounds = control.getBoundingClientRect();
+            return { width: bounds.width, height: bounds.height };
           }),
         );
-        expect(projectCards).toHaveLength(4);
-        expect(projectCards).toEqual(
-          Array.from({ length: 4 }, () => ({
-            hasLoadedImage: true,
-            illustrationFits: true,
-            hasRepositoryLink: true,
-            contentFits: true,
-            repositoryLinkFits: true,
-          })),
-        );
-        const bannersFit = await page.locator('.interest-card').evaluateAll((cards) =>
-          cards.every((card) => {
-            const bounds = card.getBoundingClientRect();
-            const image = card.querySelector('.interest-illustration')!.getBoundingClientRect();
-            const copy = card.querySelector('.interest-copy')!.getBoundingClientRect();
+      expect(
+        Math.max(...controlDimensions.map(({ width }) => width)) -
+          Math.min(...controlDimensions.map(({ width }) => width)),
+      ).toBeLessThanOrEqual(1);
+      expect(
+        Math.max(...controlDimensions.map(({ height }) => height)) -
+          Math.min(...controlDimensions.map(({ height }) => height)),
+      ).toBeLessThanOrEqual(
+        1,
+        `${theme}/${pageSpec.locale} header control heights: ${JSON.stringify(controlDimensions)}`,
+      );
+      expect(
+        await page
+          .locator('.project-card-illustration')
+          .first()
+          .evaluate((artwork) => getComputedStyle(artwork).backgroundSize),
+      ).toBe('contain');
+      expect(
+        await page.locator('a[href^="https://"]').evaluateAll((links) =>
+          links.every((link) => {
+            const anchor = link as HTMLAnchorElement;
             return (
-              image.top >= bounds.top - 1 &&
-              image.bottom <= bounds.bottom + 1 &&
-              copy.left >= bounds.left - 1 &&
-              copy.right <= bounds.right + 1 &&
-              copy.top >= bounds.top - 1 &&
-              copy.bottom <= bounds.bottom + 1
+              anchor.target === '_blank' &&
+              anchor.relList.contains('noopener') &&
+              anchor.relList.contains('noreferrer')
             );
           }),
-        );
-        expect(bannersFit).toBe(true);
-      }
-      if (width === 1440 && height === 900) {
-        const projectHeadingBottom = await page
-          .locator('#projects h2')
-          .evaluate((heading) => heading.getBoundingClientRect().bottom);
-        expect(projectHeadingBottom).toBeLessThanOrEqual(height);
-      }
+        ),
+      ).toBe(true);
 
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
-      await expect(page.getByRole('navigation').getByRole('link').first()).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
-        height,
-      );
-      const current = await sceneComposition(page);
-      expect(current).toHaveLength(baseline.length);
-      for (let index = 0; index < baseline.length; index++) {
-        for (const key of ['left', 'top', 'width', 'height'] as const) {
-          expect(current[index][key]).toBeCloseTo(baseline[index][key], 2);
+      for (const { width, height } of responsiveSizes) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expect(page.locator('.intro-copy')).toBeVisible();
+        await expect(page.getByRole('link', { name: pageSpec.projectsCta })).toBeVisible();
+        await expect(page.locator('#projects')).toBeVisible();
+        await expect(page.locator('#about')).toBeVisible();
+        await expect(page.locator('#technologies')).toBeVisible();
+        await expect(page.locator('#after-hours')).toBeVisible();
+        await expect(page.locator('#social')).toBeVisible();
+        await expect(page.locator('.project-card')).toHaveCount(5);
+        await expect(page.locator('.project-card h3')).toHaveText([
+          'Fraud Detection Platform',
+          'StockRescue AI',
+          'ToolyCity',
+          'Chess Project',
+          'Library',
+        ]);
+        await expect(page.locator('footer')).toHaveCount(0);
+
+        const layout = await page.evaluate(() => {
+          const root = document.documentElement;
+          const grid = document.querySelector('.project-grid')!;
+          const header = document.querySelector('.site-header')!.getBoundingClientRect();
+          const heroCopy = document.querySelector('.hero-copy')!.getBoundingClientRect();
+          const cards = [...document.querySelectorAll<HTMLElement>('.project-card')];
+          return {
+            viewportWidth: root.clientWidth,
+            documentWidth: root.scrollWidth,
+            headerControlsFit: [
+              ...document.querySelectorAll<HTMLElement>(
+                '.header-controls button, .header-controls a',
+              ),
+            ].every((control) => {
+              const bounds = control.getBoundingClientRect();
+              return (
+                bounds.left >= 0 &&
+                bounds.right <= window.innerWidth &&
+                control.scrollWidth <= control.clientWidth + 1
+              );
+            }),
+            columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+            headerOverlapsHero:
+              header.right > heroCopy.left &&
+              header.left < heroCopy.right &&
+              header.bottom > heroCopy.top &&
+              header.top < heroCopy.bottom,
+            cardsFit: cards.every(
+              (card) =>
+                card.scrollWidth <= card.clientWidth + 1 &&
+                card.scrollHeight <= card.clientHeight + 1,
+            ),
+            stacksFit: cards.every((card) => {
+              const stack = card.querySelector<HTMLElement>('.project-stack')!;
+              return stack.scrollWidth <= stack.clientWidth + 1;
+            }),
+          };
+        });
+        expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
+        expect(layout.headerControlsFit, `${theme} controls at ${width}px`).toBe(true);
+        expect(layout.headerOverlapsHero, `${theme} at ${width}px`).toBe(false);
+        expect(layout.cardsFit).toBe(true);
+        expect(layout.stacksFit).toBe(true);
+        expect(layout.columns).toBe(width <= 640 ? 1 : width <= 920 ? 2 : 3);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
+          height,
+        );
+        await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
+
+        if (width === 320 || width === 820) {
+          const ctaBounds = await page
+            .getByRole('link', { name: pageSpec.projectsCta })
+            .evaluate((link) => link.getBoundingClientRect().toJSON());
+          expect(ctaBounds.left).toBeGreaterThanOrEqual(0);
+          expect(ctaBounds.right).toBeLessThanOrEqual(width);
+
+          const projectCardLocators = page.locator('.project-card');
+          for (let cardIndex = 0; cardIndex < (await projectCardLocators.count()); cardIndex += 1) {
+            const illustration = projectCardLocators
+              .nth(cardIndex)
+              .locator('.project-card-illustration');
+            await illustration.scrollIntoViewIfNeeded();
+            await expect(illustration).toHaveAttribute('data-art-ready', 'true');
+          }
+          await page.evaluate(() => window.scrollTo(0, 0));
+        }
+
+        if (width === 1440 && height === 900) {
+          await page.locator('#projects').scrollIntoViewIfNeeded();
+          await expect(page.locator('#project-card-toolycity')).toBeInViewport();
         }
       }
     }
   });
-  test(`${pageSpec.locale} scrolls to Library inside the project panel`, async ({ page }) => {
-    await page.setViewportSize({ width: 1920, height: 900 });
+
+  test(`${pageSpec.locale} reaches Library by keyboard and mouse-wheel scrolling`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(pageSpec.path);
-    const grid = page.locator('.project-grid');
+    const repositoryLinks = page.locator('.project-card-actions a');
     const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
-    const aboutBounds = await page.locator('#about').boundingBox();
     await expect(libraryLink).not.toBeInViewport();
 
-    await grid.hover();
-    await page.mouse.wheel(0, 500);
-    await expect.poll(() => grid.evaluate((element) => element.scrollTop)).toBeGreaterThan(100);
-    await expect(libraryLink).toBeInViewport();
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
-    expect(await page.locator('#about').boundingBox()).toEqual(aboutBounds);
-
-    await grid.evaluate((element) => {
-      element.scrollTop = 0;
-    });
-    await grid.focus();
-    await page.keyboard.press('PageDown');
+    await repositoryLinks.first().focus();
+    for (let index = 0; index < 5; index += 1) await page.keyboard.press('Tab');
+    await expect(libraryLink).toBeFocused();
     await expect(libraryLink).toBeInViewport();
 
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(10, 10);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const libraryVisible = await libraryLink.evaluate((link) => {
+        const bounds = link.getBoundingClientRect();
+        return bounds.bottom > 0 && bounds.top < window.innerHeight;
+      });
+      if (libraryVisible) break;
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(80);
+    }
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(libraryLink).toBeInViewport();
     for (const technology of ['AWS', 'JavaScript', 'Scala']) {
       await expect(
         page.locator('#technologies').getByText(technology, { exact: true }),
@@ -275,6 +444,160 @@ for (const pageSpec of locales) {
   });
 }
 
+test('mobile touch scrolling reaches every project in both themes', async ({ browser }) => {
+  for (const theme of ['nightfall', 'quiet-studio'] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+        key: themeStorageKey,
+        value: theme,
+      });
+      await page.goto('/en/');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
+      const scrollSession = await context.newCDPSession(page);
+      for (let gesture = 0; gesture < 10; gesture += 1) {
+        const libraryVisible = await libraryLink.evaluate((link) => {
+          const bounds = link.getBoundingClientRect();
+          return bounds.bottom > 0 && bounds.top < window.innerHeight;
+        });
+        if (libraryVisible) break;
+        await scrollSession.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: 195, y: 740, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
+        });
+        await scrollSession.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: 195, y: 300, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
+        });
+        await scrollSession.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        });
+        await page.waitForTimeout(80);
+      }
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await expect(libraryLink).toBeInViewport();
+      await scrollSession.detach();
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('project cards remain readable at 200% zoom-equivalent width', async ({ browser }) => {
+  for (const theme of ['nightfall', 'quiet-studio'] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 640, height: 450 },
+    });
+    try {
+      const page = await context.newPage();
+      await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+        key: themeStorageKey,
+        value: theme,
+      });
+      await page.goto('/en/');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await expect(page.locator('.project-card')).toHaveCount(5);
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+        columns: getComputedStyle(
+          document.querySelector('.project-grid')!,
+        ).gridTemplateColumns.split(' ').length,
+      }));
+      expect(dimensions.viewport).toBe(640);
+      expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+      expect(dimensions.columns).toBe(1);
+      await expect(page.locator('#project-card-toolycity')).toBeAttached();
+      await expect(page.locator('#project-card-library')).toBeAttached();
+    } finally {
+      await context.close();
+    }
+  }
+});
+
+test('200% text resizing preserves project content and focus reach in both themes/locales', async ({
+  browser,
+}) => {
+  for (const pageSpec of locales) {
+    for (const theme of ['nightfall', 'quiet-studio'] as const) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      try {
+        const page = await context.newPage();
+        await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+          key: themeStorageKey,
+          value: theme,
+        });
+        await page.goto(pageSpec.path);
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await page.evaluate(() =>
+          document.documentElement.style.setProperty('font-size', '200%', 'important'),
+        );
+
+        const layout = await page.evaluate(() => ({
+          viewport: document.documentElement.clientWidth,
+          content: document.documentElement.scrollWidth,
+          cards: [...document.querySelectorAll('.project-card')].map((card) => {
+            const bounds = card.getBoundingClientRect();
+            return { left: bounds.left, right: bounds.right, width: bounds.width };
+          }),
+          headerControls: [
+            ...document.querySelectorAll('.site-header a, .theme-switcher button'),
+          ].map((control) => {
+            const bounds = control.getBoundingClientRect();
+            return { left: bounds.left, right: bounds.right };
+          }),
+          overflowingElements: [...document.querySelectorAll('body *')]
+            .map((element) => {
+              const bounds = element.getBoundingClientRect();
+              return {
+                tag: element.tagName,
+                className: typeof element.className === 'string' ? element.className : '',
+                text: element.textContent?.trim().slice(0, 60),
+                left: Math.round(bounds.left),
+                right: Math.round(bounds.right),
+                scrollWidth: element.scrollWidth,
+                clientWidth: element.clientWidth,
+              };
+            })
+            .filter(
+              (element) =>
+                element.left < 0 ||
+                element.right > document.documentElement.clientWidth ||
+                element.scrollWidth > element.clientWidth + 1,
+            )
+            .slice(0, 12),
+        }));
+        expect(
+          layout.content,
+          `${pageSpec.locale}/${theme} ${JSON.stringify(layout.overflowingElements)}`,
+        ).toBeLessThanOrEqual(layout.viewport);
+        expect(layout.cards, `${pageSpec.locale}/${theme}`).toHaveLength(5);
+        expect(layout.cards.every((card) => card.left >= 0 && card.right <= layout.viewport)).toBe(
+          true,
+        );
+        expect(
+          layout.headerControls.every(
+            (control) => control.left >= 0 && control.right <= layout.viewport,
+          ),
+        ).toBe(true);
+
+        const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
+        await libraryLink.focus();
+        await expect(libraryLink).toBeFocused();
+        await expect(libraryLink).toBeInViewport();
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
 test('locale links navigate directly between the two prerendered routes', async ({ page }) => {
   await page.goto('/en/');
   await page.getByRole('navigation').getByRole('link', { name: 'Polski' }).click();
@@ -284,7 +607,7 @@ test('locale links navigate directly between the two prerendered routes', async 
   await expect(page).toHaveURL(/\/en\/$/);
 });
 
-test('language switch remains usable by keyboard in the scaled scene', async ({ page }) => {
+test('language switch remains usable by keyboard in the natural layout', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/en/');
   await page.getByRole('navigation').getByRole('link', { name: 'Polski' }).focus();
@@ -293,7 +616,7 @@ test('language switch remains usable by keyboard in the scaled scene', async ({ 
   await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
 });
 
-test('language switch remains usable by touch in the scaled scene', async ({ browser }) => {
+test('language switch remains usable by touch in the natural layout', async ({ browser }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -310,18 +633,15 @@ test('language switch remains usable by touch in the scaled scene', async ({ bro
   }
 });
 
-test('hero CTA opens the main GitHub profile in the scaled scene', async ({ page, context }) => {
-  await context.route('https://github.com/MiloszPodsiadly', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<title>GitHub profile</title>' }),
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/en/');
-  const popupPromise = page.waitForEvent('popup');
-  await page.getByRole('link', { name: 'View projects' }).click();
-  const popup = await popupPromise;
-  await expect(popup).toHaveURL('https://github.com/MiloszPodsiadly');
-  await popup.close();
-  await expect(page).toHaveURL(/\/en\/$/);
+test('hero CTA scrolls to the project showcase in both locales', async ({ page }) => {
+  for (const pageSpec of locales) {
+    await page.goto(pageSpec.path);
+    const cta = page.getByRole('link', { name: pageSpec.projectsCta });
+    await expect(cta).toHaveAttribute('href', '#projects');
+    await cta.click();
+    await expect(page).toHaveURL(new RegExp(`/${pageSpec.locale}/#projects$`));
+    await expect(page.locator('#projects')).toBeInViewport();
+  }
 });
 
 test('language switch keeps the current section anchor', async ({ page }) => {
@@ -353,11 +673,15 @@ test('reduced motion keeps navigation and page content available', async ({ page
   expect(motionStyles.reducedMotion).toBe(true);
   expect(motionStyles.scrollBehavior).toBe('auto');
   expect(Number.parseFloat(motionStyles.buttonTransitionDuration)).toBeLessThanOrEqual(0.00001);
+  const themeSwitchTransition = await page
+    .getByRole('button', { name: 'Quiet Studio' })
+    .evaluate((button) => getComputedStyle(button).transitionDuration);
+  expect(Number.parseFloat(themeSwitchTransition)).toBeLessThanOrEqual(0.00001);
   await expect(page.locator('h1')).toContainText('Junior Software Developer');
   await expect(page.getByRole('link', { name: 'View projects' })).toBeVisible();
   await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
   const cta = page.getByRole('link', { name: 'View projects' });
-  await expect(cta).toHaveAttribute('href', 'https://github.com/MiloszPodsiadly');
+  await expect(cta).toHaveAttribute('href', '#projects');
   await cta.focus();
   await expect(cta).toBeFocused();
 });
@@ -382,13 +706,95 @@ test('keyboard focus and hover states remain perceivable', async ({ page }) => {
   await projectsCta.hover();
   await expect
     .poll(() => projectsCta.evaluate((link) => getComputedStyle(link).filter))
-    .toBe('brightness(1.16)');
+    .toBe('brightness(1.08)');
 
   const profileLink = page.locator('#social .social-links a').first();
   await profileLink.hover();
   await expect
     .poll(() => profileLink.evaluate((link) => getComputedStyle(link).borderTopColor))
     .toBe('rgb(167, 231, 255)');
+});
+
+test('theme controls have clear focus, hover and active feedback in both themes', async ({
+  page,
+}) => {
+  await page.goto('/en/');
+  await page.waitForTimeout(250);
+  expect(await page.evaluate(() => document.getAnimations({ subtree: true }).length)).toBe(0);
+
+  const switcher = page.getByRole('group', { name: 'Choose a visual theme' });
+  const nightfallButton = switcher.getByRole('button', { name: 'Nightfall' });
+  const quietStudioButton = switcher.getByRole('button', { name: 'Quiet Studio' });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(quietStudioButton).toBeFocused();
+  const nightfallFocus = await quietStudioButton.evaluate((button) => ({
+    outlineStyle: getComputedStyle(button).outlineStyle,
+    outlineWidth: getComputedStyle(button).outlineWidth,
+  }));
+  expect(nightfallFocus).toEqual({ outlineStyle: 'solid', outlineWidth: '3px' });
+
+  const nightfallBeforeHover = await quietStudioButton.evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
+  await quietStudioButton.hover();
+  await expect
+    .poll(() => quietStudioButton.evaluate((button) => getComputedStyle(button).backgroundColor))
+    .not.toBe(nightfallBeforeHover);
+  const nightfallHover = await quietStudioButton.evaluate((button) => ({
+    background: getComputedStyle(button).backgroundColor,
+    durations: getComputedStyle(button)
+      .transitionDuration.split(',')
+      .map((duration) => Number.parseFloat(duration)),
+  }));
+  expect(nightfallHover.background).not.toBe(nightfallBeforeHover);
+  expect(nightfallHover.durations.every((duration) => duration >= 0.12 && duration <= 0.22)).toBe(
+    true,
+  );
+  const quietBounds = await quietStudioButton.boundingBox();
+  expect(quietBounds).not.toBeNull();
+  await page.mouse.move(
+    quietBounds!.x + quietBounds!.width / 2,
+    quietBounds!.y + quietBounds!.height / 2,
+  );
+  await page.mouse.down();
+  expect(await quietStudioButton.evaluate((button) => button.matches(':active'))).toBe(true);
+  expect(await quietStudioButton.evaluate((button) => getComputedStyle(button).transform)).not.toBe(
+    'none',
+  );
+  await page.mouse.up();
+  await quietStudioButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  await expect(quietStudioButton).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Shift+Tab');
+  await expect(nightfallButton).toBeFocused();
+  const quietFocus = await nightfallButton.evaluate((button) => ({
+    outlineStyle: getComputedStyle(button).outlineStyle,
+    outlineWidth: getComputedStyle(button).outlineWidth,
+  }));
+  expect(quietFocus).toEqual({ outlineStyle: 'solid', outlineWidth: '3px' });
+  await page.keyboard.press('Tab');
+  await expect(quietStudioButton).toBeFocused();
+
+  const quietBeforeHover = await nightfallButton.evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
+  await nightfallButton.hover();
+  await expect
+    .poll(() => nightfallButton.evaluate((button) => getComputedStyle(button).backgroundColor))
+    .not.toBe(quietBeforeHover);
+  const quietHover = await nightfallButton.evaluate((button) => ({
+    background: getComputedStyle(button).backgroundColor,
+    durations: getComputedStyle(button)
+      .transitionDuration.split(',')
+      .map((duration) => Number.parseFloat(duration)),
+  }));
+  expect(quietHover.background).not.toBe(quietBeforeHover);
+  expect(quietHover.durations.every((duration) => duration >= 0.12 && duration <= 0.22)).toBe(true);
+  await nightfallButton.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await expect(nightfallButton).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('both localized documents remain useful with JavaScript disabled', async ({ browser }) => {
@@ -400,34 +806,278 @@ test('both localized documents remain useful with JavaScript disabled', async ({
       await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
       await expect(page.locator('h1')).toContainText('Junior Software Developer');
       await expect(page.locator('.intro-copy')).toContainText(pageSpec.introduction);
-      await expect(page.getByRole('img', { name: pageSpec.portraitAlt })).toBeVisible();
+      await expect(page.locator('img[src*="/assets/portraits/"]')).toHaveCount(0);
       await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
-      await expect(page.locator('.project-card')).toHaveCount(4);
+      await expect(page.locator('.project-card')).toHaveCount(5);
       await expect(page.locator('#about')).toBeVisible();
       await expect(page.locator('#technologies')).toBeVisible();
       await expect(page.locator('#after-hours')).toBeVisible();
       await expect(page.locator('#social').getByRole('link')).toHaveCount(2);
       await expect(
+        page.locator('.project-card-actions a[target="_blank"][rel="noopener noreferrer"]'),
+      ).toHaveCount(5);
+      await expect(
         page.locator('.project-card a[target="_blank"][rel="noopener noreferrer"]'),
-      ).toHaveCount(4);
+      ).toHaveCount(5);
       await expect(page.getByRole('link', { name: pageSpec.projectsCta })).toHaveAttribute(
         'href',
-        'https://github.com/MiloszPodsiadly',
+        '#projects',
       );
-      await expect(page.getByRole('link', { name: pageSpec.projectsCta })).toHaveAttribute(
-        'target',
-        '_blank',
-      );
-      await page.locator('.project-grid').focus();
-      await page.keyboard.press('End');
-      await expect(
-        page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]'),
-      ).toBeInViewport();
+      const repositoryLinks = page.locator('.project-card-actions a');
+      const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
+      await repositoryLinks.first().focus();
+      for (let index = 0; index < 5; index += 1) await page.keyboard.press('Tab');
+      await expect(libraryLink).toBeFocused();
+      await expect(libraryLink).toBeInViewport();
       await page.close();
     }
   } finally {
     await context.close();
   }
+});
+
+test('theme selection is keyboard accessible, persists, and does not navigate', async ({
+  page,
+}) => {
+  let mainFrameNavigations = 0;
+  page.on('framenavigated', (frame) => {
+    if (frame === page.mainFrame()) mainFrameNavigations += 1;
+  });
+
+  await page.goto('/en/#projects');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  const switcher = page.getByRole('group', { name: 'Choose a visual theme' });
+  const quietStudio = switcher.getByRole('button', { name: 'Quiet Studio' });
+  await quietStudio.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(quietStudio).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('h1')).toHaveCount(1);
+  await expect(page.locator('.project-card')).toHaveCount(5);
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
+    'Quiet Studio',
+  );
+  await expect(switcher.getByRole('button', { name: 'Nightfall' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(page).toHaveURL(/\/en\/#projects$/);
+  expect(await page.evaluate((key) => localStorage.getItem(key), themeStorageKey)).toBe(
+    'quiet-studio',
+  );
+  expect(mainFrameNavigations).toBe(1);
+});
+
+test('theme changes preserve the current scroll position', async ({ page }) => {
+  await page.goto('/en/');
+  await page.evaluate(() => window.scrollTo({ top: 420, behavior: 'instant' }));
+  const scrollBeforeSwitch = await page.evaluate(() => window.scrollY);
+  expect(scrollBeforeSwitch).toBeGreaterThan(100);
+
+  await page.evaluate(() => {
+    document.querySelectorAll<HTMLButtonElement>('.theme-switcher button')[1].click();
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeSwitch);
+
+  await page.evaluate(() => {
+    document.querySelectorAll<HTMLButtonElement>('.theme-switcher button')[0].click();
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeSwitch);
+});
+
+test('restores Quiet Studio before first paint without requesting Nightfall artwork', async ({
+  page,
+}) => {
+  const imageRequests: string[] = [];
+  const runtimeErrors: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/assets/') && /\.(?:webp|png|svg)$/i.test(url.pathname)) {
+      imageRequests.push(url.pathname);
+    }
+  });
+  page.on('pageerror', (error) => runtimeErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error' || /hydration|did not match/i.test(message.text())) {
+      runtimeErrors.push(message.text());
+    }
+  });
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, 'quiet-studio');
+    const target = window as Window & { __themeAtFirstPaint?: ThemeAtFirstPaint };
+    const observer = new PerformanceObserver((list) => {
+      const painted = list
+        .getEntries()
+        .some((entry) => entry.name === 'first-contentful-paint' || entry.name === 'first-paint');
+      if (!painted) return;
+      target.__themeAtFirstPaint = {
+        theme: document.documentElement.dataset.theme ?? null,
+        color: document.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? null,
+      };
+      observer.disconnect();
+    });
+    observer.observe({ type: 'paint', buffered: true });
+  }, themeStorageKey);
+
+  await page.goto('/en/');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  await expect(page.getByRole('group', { name: 'Choose a visual theme' })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          (window as Window & { __themeAtFirstPaint?: ThemeAtFirstPaint }).__themeAtFirstPaint ??
+          null,
+      ),
+    )
+    .toEqual({ theme: 'quiet-studio', color: '#F5F3EF' });
+
+  const nightfallOnlyImages = imageRequests.filter(
+    (path) =>
+      path.startsWith('/assets/scene/') ||
+      path.startsWith('/assets/profile/') ||
+      path.startsWith('/assets/interests/') ||
+      (path.startsWith('/assets/projects/') && path.endsWith('.webp')) ||
+      path.endsWith('/github-mark-white.svg'),
+  );
+  expect(nightfallOnlyImages).toEqual([]);
+  expect(runtimeErrors).toEqual([]);
+});
+
+test('restores the selected theme in both locale directions while preserving the hash', async ({
+  page,
+}) => {
+  await page.addInitScript((key) => localStorage.setItem(key, 'quiet-studio'), themeStorageKey);
+  await page.goto('/en/#projects');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+
+  await page
+    .getByRole('navigation', { name: 'Choose a language' })
+    .getByRole('link', { name: 'Polski' })
+    .click();
+  await expect(page).toHaveURL(/\/pl\/#projects$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'pl');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  await expect(page.getByRole('group', { name: 'Wybierz motyw wizualny' })).toBeVisible();
+
+  await page
+    .getByRole('navigation', { name: 'Wybierz j\u0119zyk' })
+    .getByRole('link', { name: 'English' })
+    .click();
+  await expect(page).toHaveURL(/\/en\/#projects$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+});
+
+test('falls back on malformed storage and keeps switching available when storage is denied', async ({
+  browser,
+}) => {
+  const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4174';
+  const malformedContext = await browser.newContext({ baseURL });
+  const malformedPage = await malformedContext.newPage();
+  await malformedPage.addInitScript((key) => localStorage.setItem(key, 'system'), themeStorageKey);
+  await malformedPage.goto('/en/');
+  await expect(malformedPage.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  expect(
+    await malformedPage.evaluate((key) => localStorage.getItem(key), themeStorageKey),
+  ).toBeNull();
+  await expect(malformedPage.locator('meta[name="theme-color"]')).toHaveAttribute(
+    'content',
+    '#070D20',
+  );
+  await malformedContext.close();
+
+  const deniedContext = await browser.newContext({ baseURL });
+  const deniedPage = await deniedContext.newPage();
+  const runtimeErrors: string[] = [];
+  deniedPage.on('pageerror', (error) => runtimeErrors.push(error.message));
+  await deniedPage.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('Storage is disabled.', 'SecurityError');
+      },
+    });
+  });
+  await deniedPage.goto('/en/');
+  await expect(deniedPage.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await deniedPage.getByRole('button', { name: 'Quiet Studio' }).click();
+  await expect(deniedPage.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  expect(runtimeErrors).toEqual([]);
+  await deniedContext.close();
+});
+
+test('supports touch sized theme controls in Nightfall and Quiet Studio', async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4174',
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await page.goto('/en/');
+  await expect(page.getByRole('group', { name: 'Choose a visual theme' })).toBeVisible();
+  const nightfallHeader = await page.locator('.site-header').boundingBox();
+  const nightfallHero = await page.locator('.hero-section').boundingBox();
+  expect(nightfallHeader).not.toBeNull();
+  expect(nightfallHero).not.toBeNull();
+  expect(nightfallHeader!.x).toBeGreaterThanOrEqual(0);
+  expect(nightfallHeader!.x + nightfallHeader!.width).toBeLessThanOrEqual(390);
+  expect(nightfallHeader!.y + nightfallHeader!.height).toBeLessThanOrEqual(nightfallHero!.y);
+
+  for (const buttonName of ['Nightfall', 'Quiet Studio']) {
+    const bounds = await page.getByRole('button', { name: buttonName }).boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByRole('button', { name: 'Quiet Studio' }).tap();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  const quietHeader = await page.locator('.site-header').boundingBox();
+  const quietHero = await page.locator('.hero-section').boundingBox();
+  expect(quietHeader).not.toBeNull();
+  expect(quietHero).not.toBeNull();
+  expect(quietHeader!.x).toBeGreaterThanOrEqual(0);
+  expect(quietHeader!.x + quietHeader!.width).toBeLessThanOrEqual(390);
+  expect(quietHeader!.y + quietHeader!.height).toBeLessThanOrEqual(quietHero!.y);
+
+  for (const buttonName of ['Nightfall', 'Quiet Studio']) {
+    const bounds = await page.getByRole('button', { name: buttonName }).boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBeGreaterThanOrEqual(44);
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByRole('button', { name: 'Nightfall' }).tap();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await context.close();
+});
+
+test('keeps static Nightfall content and useful links when JavaScript is disabled', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4174',
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+  });
+  const page = await context.newPage();
+  await page.goto('/en/');
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Choose a language' }).getByRole('link'),
+  ).toHaveCount(2);
+  await expect(page.locator('a[href*="github.com/MiloszPodsiadly/"]')).toHaveCount(6);
+  await expect(page.locator('.theme-switcher')).toBeHidden();
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme-ready', 'true');
+  await context.close();
 });
 
 test('404 page uses the shared theme stylesheet and keeps locale links usable', async ({

@@ -113,5 +113,6 @@ Git blob SHA: 4947d08dac553d0d052a71e083b41c505289ad56
 mysql.svg: https://github.com/devicons/devicon/blob/master/icons/mysql/mysql-original.svg
 Git blob SHA: 207170c1103aba5d26a3de34ed0735e5f32ea619
 
-stockfish.svg, chessjs.svg, websocket.svg, h2.svg, mockito.svg and lombok.svg
-are project-local conceptual illustrations, not copied third-party brand artwork.
+stockfish.svg, chessjs.svg, websocket.svg, h2.svg, mockito.svg, lombok.svg,
+catseffect.svg, postgis.svg, maplibregljs.svg, sbt.svg and rest.svg are
+project-local conceptual illustrations, not copied third-party brand artwork.

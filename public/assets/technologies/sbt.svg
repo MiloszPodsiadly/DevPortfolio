@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <path d="m32 4 25 14v28L32 60 7 46V18L32 4Z" fill="#F0643A"/>
+  <path d="m32 10 19 11v22L32 54 13 43V21L32 10Z" stroke="#FFB194" stroke-width="2"/>
+  <text x="32" y="38" fill="#FFF" font-family="Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="-1.2" text-anchor="middle">sbt</text>
+</svg>

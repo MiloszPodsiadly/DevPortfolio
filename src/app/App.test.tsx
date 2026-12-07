@@ -1,37 +1,35 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from './App';
 
 describe('portfolio page', () => {
-  it('keeps the decorative scene when the optional portrait is unavailable', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.dataset.theme = 'nightfall';
+    delete document.documentElement.dataset.themeReady;
+  });
+
+  it('renders the hero without portrait markup and keeps the workspace illustration', () => {
     render(<App locale="en" />);
 
-    expect(screen.queryByRole('img')).not.toBeInTheDocument();
-    expect(document.querySelector('.hero-scene')).toBeInTheDocument();
-  });
-
-  it.each([
-    ['en', 'Portrait of Miłosz Podsiadły'],
-    ['pl', 'Portret Miłosza Podsiadłego'],
-  ] as const)('renders the localized portrait for %s', (locale, alt) => {
-    render(<App locale={locale} portraitAvailable />);
-
-    const portrait = screen.getByRole('img', { name: alt });
-    expect(portrait).toHaveAttribute('src', '/assets/portraits/hero-960.webp');
-    expect(portrait).toHaveAttribute(
-      'srcset',
-      '/assets/portraits/hero-480.webp 480w, /assets/portraits/hero-960.webp 960w',
+    expect(document.querySelector('img[src*="/assets/portraits/"]')).not.toBeInTheDocument();
+    expect(document.querySelector('.hero-portrait, .hero-visual')).not.toBeInTheDocument();
+    expect(document.querySelector('.hero-workspace')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View projects' })).toHaveAttribute(
+      'href',
+      '#projects',
     );
-    expect(portrait).toHaveAttribute('fetchpriority', 'high');
-  });
 
-  it('retains the scene fallback if an optional portrait fails to load', () => {
-    render(<App locale="en" portraitAvailable />);
-    const portrait = screen.getByRole('img', { name: 'Portrait of Miłosz Podsiadły' });
-    fireEvent.error(portrait);
-
-    expect(portrait).toHaveAttribute('hidden');
-    expect(document.querySelector('.hero-scene')).toBeInTheDocument();
+    const themeControls = screen.getByRole('group', { name: 'Choose a visual theme' });
+    const nightfall = within(themeControls).getByRole('button', { name: 'Nightfall' });
+    const quietStudio = within(themeControls).getByRole('button', { name: 'Quiet Studio' });
+    expect(nightfall).toHaveAttribute('aria-pressed', 'true');
+    expect(quietStudio).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(quietStudio);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'quiet-studio');
+    expect(localStorage.getItem('devportfolio.theme.v1')).toBe('quiet-studio');
+    expect(quietStudio).toHaveAttribute('aria-pressed', 'true');
   });
 
   it.each(['en', 'pl'] as const)(
@@ -58,7 +56,7 @@ describe('portfolio page', () => {
         '/pl/',
       );
       expect(within(navigation).getAllByRole('link')).toHaveLength(2);
-      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getAllByRole('button')).toHaveLength(2);
       expect(screen.queryByRole('navigation', { name: 'Main navigation' })).not.toBeInTheDocument();
       expect(document.querySelectorAll('a[href="#"]')).toHaveLength(0);
       expect(screen.getByRole('link', { name: /GitHub profile|Profil GitHub/i })).toHaveAttribute(
@@ -71,7 +69,7 @@ describe('portfolio page', () => {
       expect(
         screen.queryByRole('link', { name: /e-mail|email|instagram|discord/i }),
       ).not.toBeInTheDocument();
-      expect(screen.getAllByRole('article')).toHaveLength(4);
+      expect(screen.getAllByRole('article')).toHaveLength(5);
       expect(
         screen.getByRole('heading', {
           level: 2,
@@ -79,10 +77,8 @@ describe('portfolio page', () => {
         }),
       ).toBeInTheDocument();
 
-      const scene = document.querySelector('.hero-scene');
-      expect(scene).toHaveAttribute('aria-hidden', 'true');
-      expect(scene?.querySelector('svg')).toHaveAttribute('focusable', 'false');
-      expect(scene?.querySelectorAll('a, button, [tabindex]')).toHaveLength(0);
+      expect(document.querySelector('.hero-workspace')).toHaveAttribute('aria-hidden', 'true');
+      expect(document.querySelector('img[src*="/assets/portraits/"]')).not.toBeInTheDocument();
     },
   );
 });

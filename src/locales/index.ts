@@ -12,7 +12,6 @@ export interface PageContent {
   role: 'Junior Software Developer';
   introduction: string;
   aboutDescription: string;
-  portraitAlt: string;
   skipLink: string;
   projectsCta: string;
   projectsEyebrow: string;
@@ -37,13 +36,16 @@ export interface PageContent {
   languageNavigation: string;
   englishLabel: string;
   polishLabel: string;
+  themeNavigation: string;
+  nightfallLabel: string;
+  quietStudioLabel: string;
 }
 
 export const pageContent: Record<Locale, PageContent> = {
   en: {
     title: 'Miłosz Podsiadły — Junior Software Developer',
     description:
-      'Personal portfolio of Miłosz Podsiadły, with projects in backend development, event-driven systems, inventory management, and chess.',
+      'Personal portfolio of Miłosz Podsiadły, with projects in backend development, event-driven systems, inventory management, urban mobility and public transport, and chess.',
     eyebrow: 'Personal portfolio',
     name: 'Miłosz Podsiadły',
     role: 'Junior Software Developer',
@@ -51,12 +53,11 @@ export const pageContent: Record<Locale, PageContent> = {
       'I build applications and keep learning about backend development. I’m especially interested in event-driven systems, architecture and testing.',
     aboutDescription:
       'I’m a junior software developer who enjoys building applications and understanding how their parts work together. Ready to bring a professional approach and capacity for fast learning to support and strengthen the team. Personal projects let me explore event-driven design, architecture and testing in practice. I care about clear code and steady improvements that make software easier to maintain.',
-    portraitAlt: 'Portrait of Miłosz Podsiadły',
     skipLink: 'Skip to main content',
     projectsCta: 'View projects',
     projectsEyebrow: 'Selected work',
     projectsTitle: 'Featured projects',
-    projectsScrollHint: 'Scroll for more projects',
+    projectsScrollHint: 'Scroll to see the remaining projects',
     projectsDescription:
       'A selection of personal projects, with descriptions based on their public documentation.',
     projectTechnologiesLabel: 'Tech',
@@ -90,11 +91,14 @@ export const pageContent: Record<Locale, PageContent> = {
     languageNavigation: 'Choose a language',
     englishLabel: 'English',
     polishLabel: 'Polski',
+    themeNavigation: 'Choose a visual theme',
+    nightfallLabel: 'Nightfall',
+    quietStudioLabel: 'Quiet Studio',
   },
   pl: {
     title: 'Portfolio Miłosza Podsiadłego — Junior Software Developer',
     description:
-      'Portfolio Miłosza Podsiadłego z projektami z obszaru backendu, systemów zdarzeniowych, zarządzania zapasami i szachów.',
+      'Portfolio Miłosza Podsiadłego z projektami z obszaru backendu, systemów zdarzeniowych, zarządzania zapasami, mobilności miejskiej i transportu publicznego oraz szachów.',
     eyebrow: 'Portfolio osobiste',
     name: 'Miłosz Podsiadły',
     role: 'Junior Software Developer',
@@ -102,12 +106,11 @@ export const pageContent: Record<Locale, PageContent> = {
       'Tworzę aplikacje i rozwijam się w obszarze backendu. Szczególnie interesują mnie systemy zdarzeniowe, architektura i testowanie.',
     aboutDescription:
       'Jestem programistą na początku kariery i lubię budować aplikacje oraz poznawać zależności między ich częściami. Jestem gotowy wnieść profesjonalne podejście i zdolność szybkiego uczenia się, aby wspierać i wzmacniać zespół. W projektach własnych poznaję w praktyce projektowanie zdarzeniowe, architekturę i testowanie. Zależy mi na czytelnym kodzie i stopniowych usprawnieniach, dzięki którym oprogramowanie łatwiej utrzymać.',
-    portraitAlt: 'Portret Miłosza Podsiadłego',
     skipLink: 'Przejdź do treści',
     projectsCta: 'Zobacz projekty',
     projectsEyebrow: 'Wybrane prace',
     projectsTitle: 'Wybrane projekty',
-    projectsScrollHint: 'Przewiń po więcej projektów',
+    projectsScrollHint: 'Przewiń, aby zobaczyć pozostałe projekty',
     projectsDescription: 'Projekty własne opisane na podstawie ich publicznej dokumentacji.',
     projectTechnologiesLabel: 'Technologie',
     aboutEyebrow: 'Profil',
@@ -140,6 +143,9 @@ export const pageContent: Record<Locale, PageContent> = {
     languageNavigation: 'Wybierz język',
     englishLabel: 'English',
     polishLabel: 'Polski',
+    themeNavigation: 'Wybierz motyw wizualny',
+    nightfallLabel: 'Nightfall',
+    quietStudioLabel: 'Quiet Studio',
   },
 };
 

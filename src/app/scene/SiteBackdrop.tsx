@@ -1,13 +1,13 @@
+import { THEME_ASSETS } from '../../theme/theme';
+import { ThemeArtwork } from './ThemeArtwork';
+
 export function SiteBackdrop() {
   return (
-    <img
+    <ThemeArtwork
       className="backdrop-illustration"
-      src="/assets/scene/moonlit-landscape-1672.webp"
-      alt=""
-      width={1672}
-      height={941}
-      decoding="async"
-      aria-hidden="true"
+      nightfallAsset={THEME_ASSETS.nightfall.scene.backdrop}
+      quietStudioAsset={THEME_ASSETS['quiet-studio'].scene.backdrop}
+      eager
     />
   );
 }
