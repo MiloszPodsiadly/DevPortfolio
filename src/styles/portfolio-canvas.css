@@ -252,14 +252,15 @@ html[data-theme='nightfall'] .portfolio-stage .hero-actions .button-primary::aft
 
 html[data-theme] .portfolio-stage .hero-actions .button-primary {
   box-sizing: border-box;
-  width: 11rem;
-  min-width: 11rem;
+  width: 12.5rem;
+  min-width: 12.5rem;
   height: 3rem;
   min-height: 3rem;
   justify-content: center;
   padding: 0 1.2rem;
   border-radius: 999px;
   font-size: 1rem;
+  white-space: nowrap;
 }
 
 html[data-theme] .portfolio-stage .hero-actions .button-primary::after {

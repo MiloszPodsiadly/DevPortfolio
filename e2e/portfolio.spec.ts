@@ -333,6 +333,13 @@ for (const pageSpec of locales) {
       await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('.project-card')).toHaveCount(5);
+      const cta = page.getByRole('link', { name: pageSpec.projectsCta });
+      const ctaTextLines = await cta.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      });
+      expect(ctaTextLines, `${pageSpec.locale}/${theme} CTA text lines`).toBe(1);
       const themeButtonWidths = await page
         .locator('.theme-switcher button')
         .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().width));
@@ -587,9 +594,10 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
         const before = await page.evaluate(() => window.scrollY);
         await scrollSession!.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
-          touchPoints: [{ x: 195, y: 760, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
+          touchPoints: [{ x: 195, y: 720, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
         });
-        for (const y of [660, 560, 460, 360, 260]) {
+        for (const y of [700, 680, 660, 640, 620, 600, 580, 560, 540]) {
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
           await scrollSession!.send('Input.dispatchTouchEvent', {
             type: 'touchMove',
             touchPoints: [{ x: 195, y, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
@@ -599,9 +607,28 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
           type: 'touchEnd',
           touchPoints: [],
         });
-        await page.waitForFunction((previous) => window.scrollY > previous, before, {
-          timeout: 1_000,
-        });
+        try {
+          await page.waitForFunction(
+            async (previous) => {
+              let lastScrollY = window.scrollY;
+              let stableFrames = 0;
+              const deadline = performance.now() + 1_200;
+              while (stableFrames < 4 && performance.now() < deadline) {
+                await new Promise((resolve) => requestAnimationFrame(resolve));
+                const currentScrollY = window.scrollY;
+                stableFrames = Math.abs(currentScrollY - lastScrollY) < 1 ? stableFrames + 1 : 0;
+                lastScrollY = currentScrollY;
+              }
+              return window.scrollY > previous && stableFrames >= 4;
+            },
+            before,
+            { timeout: 1_500 },
+          );
+        } catch {
+          throw new Error(
+            `${theme}: touch scroll did not settle after ${gestureCount} gestures; ${JSON.stringify(await diagnostics(0))}`,
+          );
+        }
         const after = await page.evaluate(() => window.scrollY);
         const progress = after - before;
         if (progress <= 0) {
@@ -609,9 +636,14 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
             `${theme}: touch scroll made no progress after ${gestureCount} gestures; ${JSON.stringify(await diagnostics(0))}`,
           );
         }
+        if (progress > initialMetrics.viewport.height * 0.55) {
+          throw new Error(
+            `${theme}: touch gesture overscrolled by ${progress}px; ${JSON.stringify(await diagnostics(0))}`,
+          );
+        }
         gestureCount += 1;
         if (gestureBudget === undefined) {
-          gestureBudget = Math.min(40, Math.max(3, Math.ceil(scrollableDistance / progress) + 2));
+          gestureBudget = Math.min(60, Math.max(4, Math.ceil(scrollableDistance / progress) + 2));
         }
       }
 
@@ -633,7 +665,13 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
           }
           await dispatchTouchScroll();
         }
-        await expect(repositoryLinks.nth(index)).toBeInViewport();
+        const visibleAfterSettling = await linkIsInViewport(index);
+        if (!visibleAfterSettling) {
+          throw new Error(
+            `${theme}: repository link ${index + 1}/${projectRepositoryUrls.length} left the viewport before assertion; gestures=${gestureCount}, ${JSON.stringify(await diagnostics(index))}`,
+          );
+        }
+        await expect(repositoryLinks.nth(index)).toBeInViewport({ timeout: 1_000 });
       }
 
       expect(gestureCount).toBeGreaterThan(0);
