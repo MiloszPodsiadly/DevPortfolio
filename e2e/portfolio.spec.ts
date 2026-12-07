@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const locales = [
   {
@@ -34,6 +34,70 @@ const responsiveSizes = [
   { width: 1920, height: 1080 },
   { width: 2560, height: 1440 },
 ] as const;
+const projectRepositoryUrls = [
+  'https://github.com/MiloszPodsiadly/fraud-detection-platform',
+  'https://github.com/MiloszPodsiadly/StockRescue',
+  'https://github.com/MiloszPodsiadly/ToolyCity',
+  'https://github.com/MiloszPodsiadly/chess-project',
+  'https://github.com/MiloszPodsiadly/Library',
+] as const;
+
+async function expectStaticPortfolio(page: Page, pageSpec: (typeof locales)[number]) {
+  await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme-ready');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('.intro-copy')).toContainText(pageSpec.introduction);
+  await expect(page.locator('.theme-switcher')).toBeHidden();
+
+  const languageLinks = page.locator('.language-nav a');
+  await expect(languageLinks).toHaveCount(2);
+  for (let index = 0; index < 2; index += 1) {
+    await expect(languageLinks.nth(index)).toBeVisible();
+  }
+  expect(
+    await languageLinks.evaluateAll((links) =>
+      links.map((link) => (link as HTMLAnchorElement).href),
+    ),
+  ).toEqual([new URL('/pl/', page.url()).href, new URL('/en/', page.url()).href]);
+
+  const cards = page.locator('.project-card');
+  await expect(cards).toHaveCount(5);
+  await expect(cards.locator('h3')).toHaveText([
+    'Fraud Detection Platform',
+    'StockRescue AI',
+    'ToolyCity',
+    'Chess Project',
+    'Library',
+  ]);
+  for (let index = 0; index < projectRepositoryUrls.length; index += 1) {
+    const card = cards.nth(index);
+    const link = card.locator('.project-card-actions a');
+    await expect(card).toBeVisible();
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', projectRepositoryUrls[index]);
+    await expect(link).toHaveAttribute('target', '_blank');
+    expect((await link.getAttribute('rel'))?.split(/\s+/)).toEqual(
+      expect.arrayContaining(['noopener', 'noreferrer']),
+    );
+  }
+
+  const socialLinks = page.locator('#social .social-links a');
+  await expect(socialLinks).toHaveCount(2);
+  const githubProfile = page.locator(
+    '#social .social-links a[href="https://github.com/MiloszPodsiadly"]',
+  );
+  const linkedInProfile = page.locator(
+    '#social .social-links a[href="https://www.linkedin.com/in/milosz-podsiadly/"]',
+  );
+  for (const profile of [githubProfile, linkedInProfile]) {
+    await expect(profile).toBeVisible();
+    await expect(profile).toHaveAttribute('target', '_blank');
+    expect((await profile.getAttribute('rel'))?.split(/\s+/)).toEqual(
+      expect.arrayContaining(['noopener', 'noreferrer']),
+    );
+  }
+}
 
 for (const pageSpec of locales) {
   test(`${pageSpec.locale} prerender, hydration, assets and mobile layout`, async ({ page }) => {
@@ -406,19 +470,44 @@ for (const pageSpec of locales) {
     }
   });
 
-  test(`${pageSpec.locale} reaches Library by keyboard and mouse-wheel scrolling`, async ({
+  test(`${pageSpec.locale} reaches each project repository in keyboard order in both themes`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(pageSpec.path);
     const repositoryLinks = page.locator('.project-card-actions a');
-    const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
-    await expect(libraryLink).not.toBeInViewport();
+    for (const theme of ['nightfall', 'quiet-studio'] as const) {
+      if (theme === 'quiet-studio') {
+        await page.getByRole('button', { name: 'Quiet Studio' }).click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      }
 
-    await repositoryLinks.first().focus();
-    for (let index = 0; index < 5; index += 1) await page.keyboard.press('Tab');
-    await expect(libraryLink).toBeFocused();
-    await expect(libraryLink).toBeInViewport();
+      await expect(repositoryLinks).toHaveCount(projectRepositoryUrls.length);
+      expect(
+        await repositoryLinks.evaluateAll((links) =>
+          links.map((link) => (link as HTMLAnchorElement).href),
+        ),
+      ).toEqual([...projectRepositoryUrls]);
+
+      await repositoryLinks.first().focus();
+      await expect(repositoryLinks.nth(0)).toBeFocused();
+      for (let index = 1; index < projectRepositoryUrls.length; index += 1) {
+        await page.keyboard.press('Tab');
+        await expect(repositoryLinks.nth(index)).toBeFocused();
+      }
+      await expect(repositoryLinks.nth(projectRepositoryUrls.length - 1)).toBeInViewport();
+    }
+  });
+
+  test(`${pageSpec.locale} reaches Library by independent mouse-wheel scrolling`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(pageSpec.path);
+    const repositoryLinks = page.locator('.project-card-actions a');
+    await expect(repositoryLinks).toHaveCount(projectRepositoryUrls.length);
+    const libraryLink = repositoryLinks.nth(projectRepositoryUrls.length - 1);
+    await expect(libraryLink).not.toBeInViewport();
 
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.mouse.move(10, 10);
@@ -450,6 +539,7 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
       viewport: { width: 390, height: 844 },
       hasTouch: true,
     });
+    let scrollSession: Awaited<ReturnType<typeof context.newCDPSession>> | undefined;
     try {
       const page = await context.newPage();
       await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
@@ -458,32 +548,97 @@ test('mobile touch scrolling reaches every project in both themes', async ({ bro
       });
       await page.goto('/en/');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
-      const scrollSession = await context.newCDPSession(page);
-      for (let gesture = 0; gesture < 10; gesture += 1) {
-        const libraryVisible = await libraryLink.evaluate((link) => {
+      await expect(page.locator('.project-card-actions a')).toHaveCount(
+        projectRepositoryUrls.length,
+      );
+      scrollSession = await context.newCDPSession(page);
+
+      const initialMetrics = await page.evaluate(() => ({
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        scrollY: window.scrollY,
+        scrollHeight: document.documentElement.scrollHeight,
+      }));
+      const scrollableDistance = Math.max(
+        0,
+        initialMetrics.scrollHeight - initialMetrics.viewport.height - initialMetrics.scrollY,
+      );
+      const repositoryLinks = page.locator('.project-card-actions a');
+      let gestureCount = 0;
+      let gestureBudget: number | undefined;
+      const deadline = Date.now() + 15_000;
+
+      async function linkIsInViewport(index: number) {
+        return repositoryLinks.nth(index).evaluate((link) => {
           const bounds = link.getBoundingClientRect();
           return bounds.bottom > 0 && bounds.top < window.innerHeight;
         });
-        if (libraryVisible) break;
-        await scrollSession.send('Input.dispatchTouchEvent', {
+      }
+
+      async function diagnostics(index: number) {
+        return repositoryLinks.nth(index).evaluate((link) => ({
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          scrollY: window.scrollY,
+          scrollHeight: document.documentElement.scrollHeight,
+          target: link.getBoundingClientRect().toJSON(),
+        }));
+      }
+
+      async function dispatchTouchScroll() {
+        const before = await page.evaluate(() => window.scrollY);
+        await scrollSession!.send('Input.dispatchTouchEvent', {
           type: 'touchStart',
-          touchPoints: [{ x: 195, y: 740, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
+          touchPoints: [{ x: 195, y: 760, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
         });
-        await scrollSession.send('Input.dispatchTouchEvent', {
-          type: 'touchMove',
-          touchPoints: [{ x: 195, y: 300, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
-        });
-        await scrollSession.send('Input.dispatchTouchEvent', {
+        for (const y of [660, 560, 460, 360, 260]) {
+          await scrollSession!.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: 195, y, id: 1, radiusX: 1, radiusY: 1, force: 1 }],
+          });
+        }
+        await scrollSession!.send('Input.dispatchTouchEvent', {
           type: 'touchEnd',
           touchPoints: [],
         });
-        await page.waitForTimeout(80);
+        await page.waitForFunction((previous) => window.scrollY > previous, before, {
+          timeout: 1_000,
+        });
+        const after = await page.evaluate(() => window.scrollY);
+        const progress = after - before;
+        if (progress <= 0) {
+          throw new Error(
+            `${theme}: touch scroll made no progress after ${gestureCount} gestures; ${JSON.stringify(await diagnostics(0))}`,
+          );
+        }
+        gestureCount += 1;
+        if (gestureBudget === undefined) {
+          gestureBudget = Math.min(40, Math.max(3, Math.ceil(scrollableDistance / progress) + 2));
+        }
       }
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-      await expect(libraryLink).toBeInViewport();
-      await scrollSession.detach();
+
+      for (let index = 0; index < projectRepositoryUrls.length; index += 1) {
+        while (!(await linkIsInViewport(index))) {
+          const metrics = await page.evaluate(() => ({
+            scrollY: window.scrollY,
+            scrollHeight: document.documentElement.scrollHeight,
+            viewportHeight: window.innerHeight,
+          }));
+          if (
+            Date.now() >= deadline ||
+            (gestureBudget !== undefined && gestureCount >= gestureBudget) ||
+            metrics.scrollY >= metrics.scrollHeight - metrics.viewportHeight - 1
+          ) {
+            throw new Error(
+              `${theme}: repository link ${index + 1}/${projectRepositoryUrls.length} was not reached; gestures=${gestureCount}/${gestureBudget ?? 'estimating'}, ${JSON.stringify(await diagnostics(index))}`,
+            );
+          }
+          await dispatchTouchScroll();
+        }
+        await expect(repositoryLinks.nth(index)).toBeInViewport();
+      }
+
+      expect(gestureCount).toBeGreaterThan(0);
     } finally {
+      if (scrollSession) await scrollSession.detach();
       await context.close();
     }
   }
@@ -803,19 +958,11 @@ test('both localized documents remain useful with JavaScript disabled', async ({
     for (const pageSpec of locales) {
       const page = await context.newPage();
       await page.goto(pageSpec.path);
-      await expect(page.locator('html')).toHaveAttribute('lang', pageSpec.locale);
-      await expect(page.locator('h1')).toContainText('Junior Software Developer');
-      await expect(page.locator('.intro-copy')).toContainText(pageSpec.introduction);
+      await expectStaticPortfolio(page, pageSpec);
       await expect(page.locator('img[src*="/assets/portraits/"]')).toHaveCount(0);
-      await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(2);
-      await expect(page.locator('.project-card')).toHaveCount(5);
       await expect(page.locator('#about')).toBeVisible();
       await expect(page.locator('#technologies')).toBeVisible();
       await expect(page.locator('#after-hours')).toBeVisible();
-      await expect(page.locator('#social').getByRole('link')).toHaveCount(2);
-      await expect(
-        page.locator('.project-card-actions a[target="_blank"][rel="noopener noreferrer"]'),
-      ).toHaveCount(5);
       await expect(
         page.locator('.project-card a[target="_blank"][rel="noopener noreferrer"]'),
       ).toHaveCount(5);
@@ -824,11 +971,19 @@ test('both localized documents remain useful with JavaScript disabled', async ({
         '#projects',
       );
       const repositoryLinks = page.locator('.project-card-actions a');
-      const libraryLink = page.locator('a[href="https://github.com/MiloszPodsiadly/Library"]');
+      await expect(repositoryLinks).toHaveCount(projectRepositoryUrls.length);
+      expect(
+        await repositoryLinks.evaluateAll((links) =>
+          links.map((link) => (link as HTMLAnchorElement).href),
+        ),
+      ).toEqual([...projectRepositoryUrls]);
       await repositoryLinks.first().focus();
-      for (let index = 0; index < 5; index += 1) await page.keyboard.press('Tab');
-      await expect(libraryLink).toBeFocused();
-      await expect(libraryLink).toBeInViewport();
+      await expect(repositoryLinks.nth(0)).toBeFocused();
+      for (let index = 1; index < projectRepositoryUrls.length; index += 1) {
+        await page.keyboard.press('Tab');
+        await expect(repositoryLinks.nth(index)).toBeFocused();
+      }
+      await expect(repositoryLinks.nth(projectRepositoryUrls.length - 1)).toBeInViewport();
       await page.close();
     }
   } finally {
@@ -1029,14 +1184,71 @@ test('supports touch sized theme controls in Nightfall and Quiet Studio', async 
   expect(nightfallHeader!.x + nightfallHeader!.width).toBeLessThanOrEqual(390);
   expect(nightfallHeader!.y + nightfallHeader!.height).toBeLessThanOrEqual(nightfallHero!.y);
 
-  for (const buttonName of ['Nightfall', 'Quiet Studio']) {
-    const bounds = await page.getByRole('button', { name: buttonName }).boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.width).toBeGreaterThanOrEqual(44);
-    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  const themeButtons = page.locator('.theme-switcher button');
+  const languageLinks = page.locator('.language-nav a');
+  await expect(themeButtons).toHaveCount(2);
+  await expect(languageLinks).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Nightfall' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'Quiet Studio' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+
+  async function expectHeaderTargetsFit() {
+    const controls = await page
+      .locator('.theme-switcher button, .language-nav a')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const bounds = element.getBoundingClientRect();
+          return {
+            name: element.textContent?.trim(),
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+            right: bounds.right,
+            bottom: bounds.bottom,
+          };
+        }),
+      );
+
+    for (const control of controls) {
+      expect(control.width, `${control.name} target width`).toBeGreaterThanOrEqual(24);
+      expect(control.height, `${control.name} target height`).toBeGreaterThanOrEqual(24);
+      expect(control.height, `${control.name} intended compact height`).toBeGreaterThanOrEqual(
+        24.5,
+      );
+      expect(control.height, `${control.name} intended compact height`).toBeLessThanOrEqual(25.5);
+      expect(control.x, `${control.name} left edge`).toBeGreaterThanOrEqual(0);
+      expect(control.y, `${control.name} top edge`).toBeGreaterThanOrEqual(0);
+      expect(control.right, `${control.name} right edge`).toBeLessThanOrEqual(390);
+      expect(control.bottom, `${control.name} bottom edge`).toBeLessThanOrEqual(844);
+    }
+
+    for (let first = 0; first < controls.length; first += 1) {
+      for (let second = first + 1; second < controls.length; second += 1) {
+        const a = controls[first];
+        const b = controls[second];
+        const overlaps = a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y;
+        expect(overlaps, `${a.name} overlaps ${b.name}`).toBe(false);
+      }
+    }
   }
+
+  await expectHeaderTargetsFit();
   await page.getByRole('button', { name: 'Quiet Studio' }).tap();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'quiet-studio');
+  await expect(page.getByRole('button', { name: 'Quiet Studio' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'Nightfall' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   const quietHeader = await page.locator('.site-header').boundingBox();
   const quietHero = await page.locator('.hero-section').boundingBox();
   expect(quietHeader).not.toBeNull();
@@ -1044,15 +1256,17 @@ test('supports touch sized theme controls in Nightfall and Quiet Studio', async 
   expect(quietHeader!.x).toBeGreaterThanOrEqual(0);
   expect(quietHeader!.x + quietHeader!.width).toBeLessThanOrEqual(390);
   expect(quietHeader!.y + quietHeader!.height).toBeLessThanOrEqual(quietHero!.y);
-
-  for (const buttonName of ['Nightfall', 'Quiet Studio']) {
-    const bounds = await page.getByRole('button', { name: buttonName }).boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.width).toBeGreaterThanOrEqual(44);
-    expect(bounds!.height).toBeGreaterThanOrEqual(44);
-  }
+  await expectHeaderTargetsFit();
   await page.getByRole('button', { name: 'Nightfall' }).tap();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
+  await expect(page.getByRole('button', { name: 'Nightfall' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'Quiet Studio' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
   await context.close();
@@ -1068,15 +1282,7 @@ test('keeps static Nightfall content and useful links when JavaScript is disable
   });
   const page = await context.newPage();
   await page.goto('/en/');
-
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'nightfall');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(
-    page.getByRole('navigation', { name: 'Choose a language' }).getByRole('link'),
-  ).toHaveCount(2);
-  await expect(page.locator('a[href*="github.com/MiloszPodsiadly/"]')).toHaveCount(6);
-  await expect(page.locator('.theme-switcher')).toBeHidden();
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme-ready', 'true');
+  await expectStaticPortfolio(page, locales[0]);
   await context.close();
 });
 

@@ -87,7 +87,9 @@ describe('shared theme architecture', () => {
     expect(THEME_ASSETS['quiet-studio'].social.github.src).toBe(
       '/assets/social/github-mark-black.svg',
     );
-    expect(THEME_ASSETS.nightfall.social.linkedin.src).toBe('/assets/social/linkedin-in-square.png');
+    expect(THEME_ASSETS.nightfall.social.linkedin.src).toBe(
+      '/assets/social/linkedin-in-square.png',
+    );
     expect(THEME_ASSETS['quiet-studio'].social.linkedin.src).toBe(
       '/assets/social/linkedin-in-square.png',
     );

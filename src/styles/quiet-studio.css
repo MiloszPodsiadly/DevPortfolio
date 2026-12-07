@@ -38,12 +38,7 @@ html[data-theme='quiet-studio'] .site-backdrop {
   overflow: hidden;
   pointer-events: none;
   transform: translateX(-50%);
-  --quiet-backdrop-mask: linear-gradient(
-    #000 0%,
-    #000 72%,
-    rgb(0 0 0 / 56%) 88%,
-    transparent 100%
-  );
+  --quiet-backdrop-mask: linear-gradient(#000 0%, #000 72%, rgb(0 0 0 / 56%) 88%, transparent 100%);
   -webkit-mask-image: var(--quiet-backdrop-mask);
   mask-image: var(--quiet-backdrop-mask);
 }

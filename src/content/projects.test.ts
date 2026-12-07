@@ -103,8 +103,16 @@ describe('project manifest', () => {
       validateProject({
         ...toolycity,
         content: {
-          en: { ...toolycity.content.en, status: 'In development', implementationLinkLabel: 'Branch' },
-          pl: { ...toolycity.content.pl, status: 'W trakcie rozwoju', implementationLinkLabel: 'Gałąź' },
+          en: {
+            ...toolycity.content.en,
+            status: 'In development',
+            implementationLinkLabel: 'Branch',
+          },
+          pl: {
+            ...toolycity.content.pl,
+            status: 'W trakcie rozwoju',
+            implementationLinkLabel: 'Gałąź',
+          },
         },
         implementationUrl: 'https://github.com/MiloszPodsiadly/ToolyCity/pulls/1',
       }),
