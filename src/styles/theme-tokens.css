@@ -1,0 +1,71 @@
+:root {
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --radius-small: 0.5rem;
+  --radius-medium: 0.75rem;
+  --radius-large: 1rem;
+  --radius-pill: 999px;
+  --interaction-transition: 160ms ease;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 4px;
+}
+
+:root[data-theme='nightfall'] {
+  color-scheme: dark;
+  --theme-page-background: #070d20;
+  --theme-surface: #101b3d;
+  --theme-surface-elevated: #17234b;
+  --theme-surface-hover: #1c2a56;
+  --theme-text-primary: #f4f7ff;
+  --theme-text-muted: #becbe8;
+  --theme-accent: #4e8cff;
+  --theme-secondary-accent: #9568f9;
+  --theme-border: rgba(142, 164, 255, 0.28);
+  --theme-focus: #70b7ff;
+  --theme-shadow: 0 0.7rem 2rem rgba(0, 0, 0, 0.32);
+  --theme-page-glow: rgba(149, 104, 249, 0.14);
+  --color-night-950: var(--theme-page-background);
+  --color-night-900: #0b1533;
+  --color-surface-800: var(--theme-surface);
+  --color-surface-700: var(--theme-surface-elevated);
+  --color-electric-blue: var(--theme-accent);
+  --color-ice-blue: var(--theme-focus);
+  --color-nebula-violet: var(--theme-secondary-accent);
+  --color-lavender: #b8a4ff;
+  --color-pink-glow: #ff5ba7;
+  --color-text-primary: var(--theme-text-primary);
+  --color-text-muted: var(--theme-text-muted);
+  --color-border-night: var(--theme-border);
+}
+
+:root[data-theme='quiet-studio'] {
+  color-scheme: light;
+  --theme-page-background: #f5f3ef;
+  --theme-surface: #ffffff;
+  --theme-surface-elevated: #dfe5eb;
+  --theme-surface-hover: #e8edf1;
+  --theme-text-primary: #202831;
+  --theme-text-muted: #52606b;
+  --theme-accent: #345c82;
+  --theme-secondary-accent: #345c82;
+  --theme-border: rgba(52, 92, 130, 0.22);
+  --theme-focus: #345c82;
+  --theme-shadow: 0 0.75rem 2rem rgba(32, 40, 49, 0.1);
+  --theme-page-glow: transparent;
+  --color-night-950: var(--theme-page-background);
+  --color-night-900: var(--theme-surface-elevated);
+  --color-surface-800: var(--theme-surface);
+  --color-surface-700: var(--theme-surface-hover);
+  --color-electric-blue: var(--theme-accent);
+  --color-ice-blue: var(--theme-focus);
+  --color-nebula-violet: var(--theme-secondary-accent);
+  --color-lavender: #345c82;
+  --color-pink-glow: #345c82;
+  --color-text-primary: var(--theme-text-primary);
+  --color-text-muted: var(--theme-text-muted);
+  --color-border-night: var(--theme-border);
+}

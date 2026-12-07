@@ -1,15 +1,19 @@
 import { locales, type Locale } from '../locales';
+import type { ProjectSlug } from '../theme/theme';
 
 export interface LocalizedProjectContent {
   name: string;
   summary: string;
+  status?: string;
+  implementationLinkLabel?: string;
 }
 
 export interface Project {
-  slug: string;
+  slug: ProjectSlug;
   content: Record<Locale, LocalizedProjectContent>;
   technologies: readonly string[];
   repositoryUrl: string;
+  implementationUrl?: string;
   asset: string;
 }
 
@@ -34,7 +38,6 @@ export function validateLocaleContent(content: Record<string, unknown>): string[
       'role',
       'introduction',
       'aboutDescription',
-      'portraitAlt',
       'skipLink',
       'projectsCta',
       'projectsEyebrow',
@@ -57,6 +60,9 @@ export function validateLocaleContent(content: Record<string, unknown>): string[
       'languageNavigation',
       'englishLabel',
       'polishLabel',
+      'themeNavigation',
+      'nightfallLabel',
+      'quietStudioLabel',
     ]) {
       if (typeof page[key] !== 'string' || page[key].trim().length === 0) {
         errors.push(`Missing ${key} for locale: ${locale}`);
@@ -128,6 +134,14 @@ export function validateProject(project: Project): string[] {
           errors.push(`Missing project ${field} for ${locale}: ${project.slug}`);
         }
       }
+      for (const field of ['status', 'implementationLinkLabel'] as const) {
+        if (
+          localized[field] !== undefined &&
+          (typeof localized[field] !== 'string' || localized[field].trim() === '')
+        ) {
+          errors.push(`Invalid project ${field} for ${locale}: ${project.slug}`);
+        }
+      }
       const publishedCopy = Object.values(localized).join(' ');
       if (/hop\s*on|hopon/i.test(publishedCopy)) {
         errors.push(`Excluded project name found in ${locale}: ${project.slug}`);
@@ -158,6 +172,41 @@ export function validateProject(project: Project): string[] {
       errors.push('Project repository URL must point to a GitHub repository.');
     }
   }
+  const hasImplementationMetadata =
+    project.content &&
+    locales.some(
+      (locale) =>
+        project.content[locale]?.status !== undefined ||
+        project.content[locale]?.implementationLinkLabel !== undefined,
+    );
+  if (hasImplementationMetadata) {
+    for (const locale of locales) {
+      const localized = project.content?.[locale];
+      if (!localized?.status || !localized.implementationLinkLabel) {
+        errors.push(
+          `Project status and implementation link must be localized for ${locale}: ${project.slug}`,
+        );
+      }
+    }
+    if (!project.implementationUrl || !validateExternalUrl(project.implementationUrl)) {
+      errors.push(`Project implementation URL is invalid: ${project.slug}`);
+    } else if (project.repositoryUrl && validateExternalUrl(project.repositoryUrl)) {
+      const repository = new URL(project.repositoryUrl);
+      const implementation = new URL(project.implementationUrl);
+      if (
+        implementation.origin !== repository.origin ||
+        !implementation.pathname.startsWith(`${repository.pathname}/tree/`) ||
+        implementation.search !== '' ||
+        implementation.hash !== ''
+      ) {
+        errors.push(
+          `Project implementation URL must point to a public repository branch: ${project.slug}`,
+        );
+      }
+    }
+  } else if (project.implementationUrl !== undefined) {
+    errors.push(`Project implementation URL requires localized status: ${project.slug}`);
+  }
   if (
     typeof project.asset !== 'string' ||
     !project.asset.startsWith('/assets/projects/') ||
@@ -170,16 +219,30 @@ export function validateProject(project: Project): string[] {
 
 export function validateProjectManifest(projects: readonly Project[]): string[] {
   const errors: string[] = [];
-  const expectedOrder = ['fraud-detection-platform', 'stockrescue-ai', 'chess-project', 'library'];
-  if (!Array.isArray(projects) || projects.length !== expectedOrder.length) {
-    return [`Project manifest must contain exactly ${expectedOrder.length} projects.`];
+  if (!Array.isArray(projects)) {
+    return ['Project manifest must be an array.'];
   }
 
   const slugs = projects.map((project) => project.slug);
   if (new Set(slugs).size !== slugs.length) errors.push('Project slugs must be unique.');
-  if (slugs.some((slug, index) => slug !== expectedOrder[index])) {
-    errors.push(`Project order must be ${expectedOrder.join(' → ')}.`);
-  }
   for (const project of projects) errors.push(...validateProject(project));
   return errors;
+}
+
+export const FEATURED_PROJECT_ORDER = [
+  'fraud-detection-platform',
+  'stockrescue-ai',
+  'toolycity',
+  'chess-project',
+  'library',
+] as const;
+
+export function validateFeaturedProjectOrder(projects: readonly Project[]): string[] {
+  if (!Array.isArray(projects) || projects.length !== FEATURED_PROJECT_ORDER.length) {
+    return [`Featured projects must contain exactly ${FEATURED_PROJECT_ORDER.length} projects.`];
+  }
+  const slugs = projects.map((project) => project.slug);
+  return slugs.some((slug, index) => slug !== FEATURED_PROJECT_ORDER[index])
+    ? [`Featured project order must be ${FEATURED_PROJECT_ORDER.join(' → ')}.`]
+    : [];
 }

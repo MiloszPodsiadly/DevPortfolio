@@ -15,11 +15,13 @@ async function writeSocialImageFixture(directory) {
   await writeFile(join(imageDirectory, 'portfolio-cover.png'), sourceImage);
 }
 
-async function writeValidFixture(directory, siteOrigin, portraitAvailable = false) {
+async function writeValidFixture(directory, siteOrigin) {
   await mkdir(join(directory, 'en'), { recursive: true });
   await mkdir(join(directory, 'pl'), { recursive: true });
   await mkdir(join(directory, 'assets'), { recursive: true });
   await mkdir(join(directory, 'assets', 'projects'), { recursive: true });
+  await mkdir(join(directory, 'assets', 'themes', 'quiet-studio', 'projects'), { recursive: true });
+  await mkdir(join(directory, 'assets', 'social'), { recursive: true });
   await writeSocialImageFixture(directory);
   await writeFile(
     join(directory, 'favicon.svg'),
@@ -30,24 +32,45 @@ async function writeValidFixture(directory, siteOrigin, portraitAvailable = fals
     await readFile(join(process.cwd(), 'public', 'favicon.png')),
   );
   await writeFile(join(directory, 'assets', 'client-abcdef12.js'), '');
+  await writeFile(
+    join(directory, 'theme-bootstrap.js'),
+    await readFile(join(process.cwd(), 'public', 'theme-bootstrap.js'), 'utf8'),
+  );
   await writeFile(join(directory, 'assets', 'site-abcdef12.css'), '');
-  for (const artwork of [
-    'fraud-signals.svg',
-    'stock-rescue.svg',
-    'chess-piece.svg',
-    'library.svg',
-  ]) {
-    await writeFile(join(directory, 'assets', 'projects', artwork), '<svg></svg>');
+  const projectArtworks = [
+    ['fraud-detection-platform', 'fraud-emblem.webp'],
+    ['stockrescue-ai', 'stock-emblem.webp'],
+    ['toolycity', 'toolycity-emblem.webp'],
+    ['chess-project', 'chess-emblem.webp'],
+    ['library', 'library-emblem.webp'],
+  ];
+  for (const [slug, nightfallFile] of projectArtworks) {
+    const nightfallArtwork = await readFile(
+      join(process.cwd(), 'public', 'assets', 'projects', nightfallFile),
+    );
+    const quietStudioArtwork = await readFile(
+      join(process.cwd(), 'public', 'assets', 'themes', 'quiet-studio', 'projects', `${slug}.webp`),
+    );
+    await writeFile(join(directory, 'assets', 'projects', nightfallFile), nightfallArtwork);
+    await writeFile(
+      join(directory, 'assets', 'themes', 'quiet-studio', 'projects', `${slug}.webp`),
+      quietStudioArtwork,
+    );
   }
-  if (portraitAvailable) {
-    await mkdir(join(directory, 'assets', 'portraits'), { recursive: true });
-    await writeFile(join(directory, 'assets', 'portraits', 'hero-480.webp'), '480');
-    await writeFile(join(directory, 'assets', 'portraits', 'hero-960.webp'), '960');
+  for (const socialArtwork of [
+    'github-mark-white.svg',
+    'github-mark-black.svg',
+    'linkedin-in-bug.png',
+  ]) {
+    await writeFile(
+      join(directory, 'assets', 'social', socialArtwork),
+      await readFile(join(process.cwd(), 'public', 'assets', 'social', socialArtwork)),
+    );
   }
   await writeFile(join(directory, '_redirects'), '/ /en/ 302\n');
   await writeFile(
     join(directory, '404.html'),
-    '<html lang="en"><head><meta name="theme-color" content="#070D20"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="stylesheet" href="/assets/site-abcdef12.css"></head><body><main><h1>Page not found</h1><a href="/en/">English</a><a href="/pl/">Polski</a></main></body></html>',
+    '<html lang="en" data-theme="nightfall"><head><meta name="theme-color" content="#070D20"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="stylesheet" href="/assets/site-abcdef12.css"></head><body><main><h1>Page not found</h1><a href="/en/">English</a><a href="/pl/">Polski</a></main></body></html>',
   );
   const sitemapEntries = ['en', 'pl']
     .map((locale) => `  <url>\n    <loc>${siteOrigin}/${locale}/</loc>\n  </url>`)
@@ -80,8 +103,8 @@ async function writeValidFixture(directory, siteOrigin, portraitAvailable = fals
         : 'Portfolio Miłosza Podsiadłego — Junior Software Developer';
     const description =
       locale === 'en'
-        ? 'Personal portfolio of Miłosz Podsiadły, with projects in backend development.'
-        : 'Portfolio Miłosza Podsiadłego z projektami z obszaru backendu.';
+        ? 'Personal portfolio of Miłosz Podsiadły, with projects in backend development, urban mobility and public transport.'
+        : 'Portfolio Miłosza Podsiadłego z projektami z obszaru backendu, mobilności miejskiej i transportu publicznego.';
     const imageAlt =
       locale === 'en'
         ? 'Blue and violet portfolio cover for Miłosz Podsiadły, Junior Software Developer'
@@ -124,33 +147,33 @@ async function writeValidFixture(directory, siteOrigin, portraitAvailable = fals
       locale === 'en'
         ? 'An English introduction with enough meaningful content to satisfy the static output contract.'
         : 'Polskie wprowadzenie z wystarczającą treścią, aby spełnić kontrakt statycznego HTML.';
-    const portrait = portraitAvailable
-      ? '<img class="hero-portrait" src="/assets/portraits/hero-960.webp" srcset="/assets/portraits/hero-480.webp 480w, /assets/portraits/hero-960.webp 960w" alt="Portrait">'
-      : '';
     const projectCards = [
       [
         'fraud-detection-platform',
         'Fraud Detection Platform',
-        'fraud-signals.svg',
+        'fraud-emblem.webp',
         'fraud-detection-platform',
       ],
-      ['stockrescue-ai', 'StockRescue AI', 'stock-rescue.svg', 'StockRescue'],
-      ['chess-project', 'Chess Project', 'chess-piece.svg', 'chess-project'],
-      ['library', 'Library', 'library.svg', 'Library'],
+      ['stockrescue-ai', 'StockRescue AI', 'stock-emblem.webp', 'StockRescue'],
+      ['toolycity', 'ToolyCity', 'toolycity-emblem.webp', 'ToolyCity'],
+      ['chess-project', 'Chess Project', 'chess-emblem.webp', 'chess-project'],
+      ['library', 'Library', 'library-emblem.webp', 'Library'],
     ]
-      .map(
-        ([slug, name, artwork, repository]) =>
-          `<article class="project-card"><h3 id="project-card-${slug}">${name}</h3><img src="/assets/projects/${artwork}" alt=""><a href="https://github.com/MiloszPodsiadly/${repository}" target="_blank" rel="noopener noreferrer">Source code</a></article>`,
-      )
+      .map(([slug, name, artwork, repository]) => {
+        const toolycitySummary =
+          slug === 'toolycity'
+            ? `<p>${locale === 'en' ? 'Real-time urban mobility platform designed to integrate public transport data across multiple cities, with vehicle tracking, interactive maps and transit information.' : 'Platforma mobilności miejskiej projektowana z myślą o integracji danych transportu publicznego z wielu miast, śledzeniu pojazdów, interaktywnych mapach i informacjach o komunikacji.'}</p>`
+            : '';
+        return `<article class="project-card"><div class="theme-art project-card-illustration" style="--art-nightfall: url('/assets/projects/${artwork}'); --art-quiet-studio: url('/assets/themes/quiet-studio/projects/${slug}.webp')"></div><h3 id="project-card-${slug}">${name}</h3>${toolycitySummary}<a href="https://github.com/MiloszPodsiadly/${repository}" target="_blank" rel="noopener noreferrer">Source code</a></article>`;
+      })
       .join('');
     const socialLinks =
-      '<a href="https://github.com/MiloszPodsiadly" target="_blank" rel="noopener noreferrer">GitHub</a><a href="https://www.linkedin.com/in/milosz-podsiadly/" target="_blank" rel="noopener noreferrer">LinkedIn</a>';
+      '<a href="https://github.com/MiloszPodsiadly" target="_blank" rel="noopener noreferrer"><span class="theme-art social-brand-mark" style="--art-nightfall: url(\'/assets/social/github-mark-white.svg\'); --art-quiet-studio: url(\'/assets/social/github-mark-black.svg\')"></span>GitHub</a><a href="https://www.linkedin.com/in/milosz-podsiadly/" target="_blank" rel="noopener noreferrer"><span class="theme-art social-brand-mark" style="--art-nightfall: url(\'/assets/social/linkedin-in-bug.png\'); --art-quiet-studio: url(\'/assets/social/linkedin-in-bug.png\')"></span>LinkedIn</a>';
     const about =
       locale === 'en' ? 'About me and backend projects.' : 'O mnie i projektach backendowych.';
     const afterHours = locale === 'en' ? 'After hours' : 'Po godzinach';
-    const heroCta =
-      '<a href="https://github.com/MiloszPodsiadly" target="_blank" rel="noopener noreferrer">View projects</a>';
-    const html = `<html lang="${locale}"><head><title>${title}</title><meta name="theme-color" content="#070D20"><meta name="description" content="${description}"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="stylesheet" href="/assets/site-abcdef12.css">${socialMetadata}${seo}${jsonLd}<script type="module" src="/assets/client-abcdef12.js"></script></head><body><div id="root" data-portrait-available="${portraitAvailable}">${portrait}<a href="#main-content">Skip</a><nav><a href="/en/">English</a><a href="/pl/">Polski</a></nav><main id="main-content"><h1>Junior Software Developer</h1><p>${introduction}</p>${heroCta}<section id="projects">${projectCards}</section><section id="about"><h2>About</h2><p>${about}</p></section><section id="technologies"><h2>Technologies</h2><p>Java</p></section><section id="after-hours"><h2>${afterHours}</h2></section><section id="social"><h2>Profiles</h2>${socialLinks}</section></main></div></body></html>`;
+    const heroCta = `<a href="#projects">${locale === 'en' ? 'View projects' : 'Zobacz projekty'}</a>`;
+    const html = `<html lang="${locale}" data-theme="nightfall"><head><title>${title}</title><meta name="theme-color" content="#070D20"><meta name="description" content="${description}"><script src="/theme-bootstrap.js"></script><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="icon" type="image/png" sizes="32x32" href="/favicon.png"><link rel="stylesheet" href="/assets/site-abcdef12.css">${socialMetadata}${seo}${jsonLd}<script type="module" src="/assets/client-abcdef12.js"></script></head><body><div id="root"><a href="#main-content">Skip</a><nav><a href="/en/">English</a><a href="/pl/">Polski</a></nav><main id="main-content"><h1>Junior Software Developer</h1><p>${introduction}</p>${heroCta}<section id="projects">${projectCards}</section><section id="about"><h2>About</h2><p>${about}</p></section><section id="technologies"><h2>Technologies</h2><p>Java</p></section><section id="after-hours"><h2>${afterHours}</h2></section><section id="social"><h2>Profiles</h2>${socialLinks}</section></main></div></body></html>`;
     await writeFile(join(directory, locale, 'index.html'), html);
   }
 }
@@ -179,6 +202,33 @@ describe('built output verification', () => {
     ).rejects.toThrow('Missing dist/pl/index.html.');
   });
 
+  it('requires the single blocking theme bootstrap before stylesheets', async () => {
+    fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
+    await writeValidFixture(fixtureDirectory, undefined);
+    const englishPath = join(fixtureDirectory, 'en', 'index.html');
+    const html = await readFile(englishPath, 'utf8');
+    await writeFile(englishPath, html.replace('<script src="/theme-bootstrap.js"></script>', ''));
+
+    await expect(verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' })).rejects.toThrow(
+      'must include exactly one approved local theme bootstrap',
+    );
+  });
+
+  it('rejects arbitrary extra scripts and keeps the 404 static Nightfall', async () => {
+    fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
+    await writeValidFixture(fixtureDirectory, undefined);
+    const englishPath = join(fixtureDirectory, 'en', 'index.html');
+    const html = await readFile(englishPath, 'utf8');
+    await writeFile(
+      englishPath,
+      html.replace('</head>', '<script src="/unexpected.js"></script></head>'),
+    );
+
+    await expect(verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' })).rejects.toThrow(
+      'references a remote or unexpected script: /unexpected.js',
+    );
+  });
+
   it('fails when localized pages contain a broken HTML contract', async () => {
     fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
     await writeValidFixture(fixtureDirectory, undefined);
@@ -195,7 +245,25 @@ describe('built output verification', () => {
     await writeValidFixture(fixtureDirectory, 'https://portfolio.dev');
     await expect(
       verifyOutput({ distDirectory: fixtureDirectory, siteUrl: 'https://portfolio.dev' }),
-    ).resolves.toMatchObject({ files: 15, siteOrigin: 'https://portfolio.dev' });
+    ).resolves.toMatchObject({ files: 25, siteOrigin: 'https://portfolio.dev' });
+  });
+
+  it('rejects a ToolyCity development status and foundation branch link', async () => {
+    fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
+    await writeValidFixture(fixtureDirectory, 'https://portfolio.dev');
+    const englishPath = join(fixtureDirectory, 'en', 'index.html');
+    const html = await readFile(englishPath, 'utf8');
+    await writeFile(
+      englishPath,
+      html.replace(
+        '<h3 id="project-card-toolycity">ToolyCity</h3>',
+        '<h3 id="project-card-toolycity">ToolyCity</h3><p>In development <a href="https://github.com/MiloszPodsiadly/ToolyCity/tree/feature/TC-001-platform-foundation">View public foundation branch</a></p>',
+      ),
+    );
+
+    await expect(
+      verifyOutput({ distDirectory: fixtureDirectory, siteUrl: 'https://portfolio.dev' }),
+    ).rejects.toThrow('must omit the ToolyCity development status.');
   });
 
   it('rejects a social image with invalid PNG dimensions', async () => {
@@ -335,6 +403,21 @@ describe('built output verification', () => {
 
     await expect(verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' })).rejects.toThrow(
       '404.html must link to a stylesheet',
+    );
+  });
+
+  it('rejects a theme bootstrap added to the static 404 page', async () => {
+    fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
+    await writeValidFixture(fixtureDirectory, undefined);
+    const notFoundPath = join(fixtureDirectory, '404.html');
+    const notFound = await readFile(notFoundPath, 'utf8');
+    await writeFile(
+      notFoundPath,
+      notFound.replace('</head>', '<script src="/theme-bootstrap.js"></script></head>'),
+    );
+
+    await expect(verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' })).rejects.toThrow(
+      '404.html stays static Nightfall and does not restore theme preferences',
     );
   });
 
@@ -495,20 +578,20 @@ describe('built output verification', () => {
     );
   });
 
-  it('accepts both optimized portrait exports when the prerendered page enables the portrait', async () => {
+  it('rejects removed portrait exports if they appear in dist', async () => {
     fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
-    await writeValidFixture(fixtureDirectory, undefined, true);
+    await writeValidFixture(fixtureDirectory, undefined);
+    await mkdir(join(fixtureDirectory, 'assets', 'portraits'), { recursive: true });
+    await writeFile(join(fixtureDirectory, 'assets', 'portraits', 'hero-480.webp'), 'removed');
 
-    await expect(
-      verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' }),
-    ).resolves.toMatchObject({
-      files: 16,
-    });
+    await expect(verifyOutput({ distDirectory: fixtureDirectory, siteUrl: '' })).rejects.toThrow(
+      'Removed asset leaked into dist/: assets/portraits/hero-480.webp.',
+    );
   });
 
   it('fails when a production page theme-color differs from the development template', async () => {
     fixtureDirectory = await mkdtemp(join(tmpdir(), 'portfolio-output-fixture-'));
-    await writeValidFixture(fixtureDirectory, undefined, true);
+    await writeValidFixture(fixtureDirectory, undefined);
     const polishPath = join(fixtureDirectory, 'pl', 'index.html');
     const polishHtml = await readFile(polishPath, 'utf8');
     await writeFile(polishPath, polishHtml.replace('#070D20', '#FF5BA7'));

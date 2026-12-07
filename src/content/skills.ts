@@ -12,7 +12,7 @@ export const technologies = [
   'Angular',
   'Apache Kafka',
   'Docker',
-  'REST',
+  'Testcontainers',
   'Redis',
   'GitHub Actions',
   'Playwright',

@@ -22,10 +22,10 @@ if (contentErrors.length > 0) {
   throw new Error(`Invalid locale content: ${contentErrors.join('; ')}`);
 }
 
-export function render(locale: Locale, portraitAvailable = false, siteUrl?: string) {
+export function render(locale: Locale, siteUrl?: string) {
   const seo = getSeoMetadata(locale);
   return {
-    html: renderToString(<App locale={locale} portraitAvailable={portraitAvailable} />),
+    html: renderToString(<App locale={locale} />),
     seo,
     seoHtml: renderSeoMetadata(seo),
     socialHtml: renderSocialMetadata(seo, locale, siteUrl),

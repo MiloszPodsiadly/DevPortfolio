@@ -36,4 +36,8 @@ export default tseslint.config(
     files: ['**/*.{js,mjs}'],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ['public/theme-bootstrap.js', 'scripts/qa-visual.mjs'],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
 );

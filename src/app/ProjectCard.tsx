@@ -1,5 +1,7 @@
 import type { Project } from '../content/profile';
 import type { Locale } from '../locales';
+import { THEME_ASSETS } from '../theme/theme';
+import { ThemeArtwork } from './scene/ThemeArtwork';
 import { TechnologyIcon } from './scene/TechnologyIcon';
 
 interface ProjectCardProps {
@@ -34,11 +36,28 @@ export function ProjectCard({
   return (
     <article className="project-card project-card-summary" aria-labelledby={headingId}>
       <div className="project-card-art" aria-hidden="true">
-        <img src={project.asset} alt="" width={720} height={320} />
+        <ThemeArtwork
+          className="project-card-illustration"
+          nightfallAsset={THEME_ASSETS.nightfall.projects[project.slug]}
+          quietStudioAsset={THEME_ASSETS['quiet-studio'].projects[project.slug]}
+        />
       </div>
       <div className="project-card-content">
         <h3 id={headingId}>{content.name}</h3>
         <p className="project-summary">{content.summary}</p>
+        {content.status && content.implementationLinkLabel && project.implementationUrl ? (
+          <p className="project-status">
+            <span className="project-status-label">{content.status}</span>
+            <a
+              href={project.implementationUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${content.implementationLinkLabel} — ${content.name}`}
+            >
+              {content.implementationLinkLabel}
+            </a>
+          </p>
+        ) : null}
         <p className="project-stack-label">{technologyListLabel}</p>
         <ul
           className="technology-list project-stack"

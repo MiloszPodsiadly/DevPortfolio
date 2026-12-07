@@ -1,25 +1,38 @@
-import { useState, type MouseEvent } from 'react';
+import { type MouseEvent, useEffect, useSyncExternalStore } from 'react';
 import { projects } from '../content/projects';
 import { socialLinks } from '../content/socials';
 import { technologies } from '../content/skills';
 import { getPageContent, routeForLocale, type Locale } from '../locales';
+import { THEME_ASSETS } from '../theme/theme';
+import {
+  getServerThemeSnapshot,
+  getThemeSnapshot,
+  setActiveTheme,
+  subscribeToTheme,
+} from '../theme/theme-store';
 import { ProjectCard } from './ProjectCard';
 import { HeroWorkspaceArt } from './scene/HeroWorkspaceArt';
 import { InterestIcon } from './scene/InterestIcon';
-import { SceneArt } from './scene/SceneArt';
 import { SiteBackdrop } from './scene/SiteBackdrop';
+import { ThemeArtwork } from './scene/ThemeArtwork';
 import { TechnologyIcon } from './scene/TechnologyIcon';
-const githubProfile = socialLinks.find((link) => link.id === 'github')!;
 
 interface AppProps {
   locale: Locale;
-  portraitAvailable?: boolean;
 }
 
-export function App({ locale, portraitAvailable = false }: AppProps) {
+export function App({ locale }: AppProps) {
   const content = getPageContent(locale);
-  const [portraitFailed, setPortraitFailed] = useState(false);
-  const finalIntroWord = content.introduction.lastIndexOf(' ') + 1;
+  const activeTheme = useSyncExternalStore(
+    subscribeToTheme,
+    getThemeSnapshot,
+    getServerThemeSnapshot,
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (root.dataset.theme === activeTheme) root.dataset.themeReady = 'true';
+  }, [activeTheme]);
 
   function handleLocaleSwitch(event: MouseEvent<HTMLAnchorElement>, targetLocale: Locale) {
     const currentHash = window.location.hash;
@@ -28,14 +41,27 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
 
   return (
     <div className="portfolio-stage">
-      <div className="portfolio-shell">
-        <div className="site-backdrop" aria-hidden="true">
-          <SiteBackdrop />
-        </div>
-        <a className="skip-link" href="#main-content">
-          {content.skipLink}
-        </a>
-        <header className="site-header">
+      <a className="skip-link" href="#main-content">
+        {content.skipLink}
+      </a>
+      <header className="site-header">
+        <div className="header-controls">
+          <div className="theme-switcher" role="group" aria-label={content.themeNavigation}>
+            <button
+              type="button"
+              aria-pressed={activeTheme === 'nightfall'}
+              onClick={() => setActiveTheme('nightfall')}
+            >
+              {content.nightfallLabel}
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTheme === 'quiet-studio'}
+              onClick={() => setActiveTheme('quiet-studio')}
+            >
+              {content.quietStudioLabel}
+            </button>
+          </div>
           <nav className="language-nav" aria-label={content.languageNavigation}>
             <a
               href={routeForLocale('pl')}
@@ -54,8 +80,12 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
               {content.englishLabel}
             </a>
           </nav>
-        </header>
-
+        </div>
+      </header>
+      <div className="portfolio-shell">
+        <div className="site-backdrop" aria-hidden="true">
+          <SiteBackdrop />
+        </div>
         <main id="main-content" className="portfolio-main" tabIndex={-1}>
           <section className="hero-section content-container" aria-labelledby="hero-heading">
             <div className="hero-workspace" aria-hidden="true">
@@ -67,42 +97,14 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
                 <span className="hero-name">{content.name}</span>{' '}
                 <span className="hero-role">{content.role}</span>
               </h1>
-              <p className="intro-copy">
-                {content.introduction.slice(0, finalIntroWord)}
-                <span className="hero-intro-end">
-                  {content.introduction.slice(finalIntroWord)}
-                  <span className="hero-actions">
-                    <a
-                      className="button button-primary"
-                      href={githubProfile.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {content.projectsCta}
-                    </a>
-                  </span>
-                </span>
-              </p>
-            </div>
-            <div className="hero-visual">
-              {(!portraitAvailable || portraitFailed) && <SceneArt />}
-              {portraitAvailable && (
-                <img
-                  className="hero-portrait"
-                  src="/assets/portraits/hero-960.webp"
-                  srcSet="/assets/portraits/hero-480.webp 480w, /assets/portraits/hero-960.webp 960w"
-                  sizes="(max-width: 640px) calc(100vw - 2rem), (max-width: 820px) 42vw, 38vw"
-                  alt={content.portraitAlt}
-                  width={960}
-                  height={1200}
-                  fetchPriority="high"
-                  decoding="async"
-                  onError={(event) => {
-                    event.currentTarget.hidden = true;
-                    setPortraitFailed(true);
-                  }}
-                />
-              )}
+              <div className="hero-intro-row">
+                <p className="intro-copy">{content.introduction}</p>
+                <div className="hero-actions">
+                  <a className="button button-primary" href="#projects">
+                    {content.projectsCta}
+                  </a>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -124,12 +126,7 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
                   </svg>
                 </span>
               </div>
-              <div
-                className="project-grid"
-                tabIndex={0}
-                role="group"
-                aria-label={content.projectsTitle}
-              >
+              <div className="project-grid">
                 {projects.map((project) => (
                   <ProjectCard
                     key={project.slug}
@@ -153,12 +150,10 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
                   className="overview-panel-icon overview-panel-icon-profile"
                   aria-hidden="true"
                 >
-                  <img
-                    src="/assets/profile/about-emblem.webp"
-                    alt=""
-                    width={384}
-                    height={384}
-                    decoding="async"
+                  <ThemeArtwork
+                    className="profile-illustration"
+                    nightfallAsset={THEME_ASSETS.nightfall.profile.about}
+                    quietStudioAsset={THEME_ASSETS['quiet-studio'].profile.about}
                   />
                 </span>
                 <div>
@@ -180,12 +175,10 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
                   className="overview-panel-icon overview-panel-icon-technology"
                   aria-hidden="true"
                 >
-                  <img
-                    src="/assets/profile/technologies-emblem.webp"
-                    alt=""
-                    width={384}
-                    height={384}
-                    decoding="async"
+                  <ThemeArtwork
+                    className="profile-illustration"
+                    nightfallAsset={THEME_ASSETS.nightfall.profile.technologies}
+                    quietStudioAsset={THEME_ASSETS['quiet-studio'].profile.technologies}
                   />
                 </span>
                 <div>
@@ -259,12 +252,10 @@ export function App({ locale, portraitAvailable = false }: AppProps) {
                           className={`social-brand-icon social-brand-icon-${link.id}`}
                           aria-hidden="true"
                         >
-                          <img
-                            src={`/assets/social/${link.id}-emblem.webp`}
-                            alt=""
-                            width={256}
-                            height={256}
-                            decoding="async"
+                          <ThemeArtwork
+                            className="social-brand-mark"
+                            nightfallAsset={THEME_ASSETS.nightfall.social[link.id]}
+                            quietStudioAsset={THEME_ASSETS['quiet-studio'].social[link.id]}
                           />
                         </span>
                         <span className="social-link-label">{label}</span>

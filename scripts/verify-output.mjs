@@ -31,6 +31,21 @@ function attributeValues(html, name) {
   );
 }
 
+function styleAssetValues(html, selector, property) {
+  return [...htmlDocument(html).querySelectorAll(selector)].flatMap((element) => {
+    const value = element.style.getPropertyValue(property).trim();
+    const sources = [...value.matchAll(/url\((?:"([^"]+)"|'([^']+)'|([^)]*))\)/gi)].map(
+      (match) => match[1] ?? match[2] ?? match[3]?.trim(),
+    );
+    assert.ok(sources.length > 0, `${selector} is missing a local ${property} asset.`);
+    for (const source of sources) {
+      assert.ok(source?.startsWith('/assets/'), `${selector} has a non-local ${property} asset.`);
+      assert.match(source, /\.(?:webp|png|svg)$/i, `${selector} has an unsupported artwork type.`);
+    }
+    return sources;
+  });
+}
+
 function tagsWithAttribute(html, tagName, attributeName, expectedValue) {
   return [...htmlDocument(html).querySelectorAll(tagName)].filter(
     (element) => element.getAttribute(attributeName)?.toLowerCase() === expectedValue.toLowerCase(),
@@ -118,6 +133,38 @@ function pngDimensions(image, filename) {
     `${filename} is malformed.`,
   );
   return dimensions;
+}
+
+function verifyLocalArtwork(image, filename) {
+  const extension = filename.slice(filename.lastIndexOf('.')).toLowerCase();
+  if (extension === '.png') {
+    pngDimensions(image, filename);
+    return;
+  }
+  if (extension === '.webp') {
+    assert.ok(image.length >= 12, `${filename} is truncated.`);
+    assert.equal(image.toString('ascii', 0, 4), 'RIFF', `${filename} is not a RIFF image.`);
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP', `${filename} is not a WebP image.`);
+    return;
+  }
+  assert.equal(extension, '.svg', `${filename} uses an unsupported artwork type.`);
+  let document;
+  try {
+    document = new JSDOM(image.toString('utf8'), { contentType: 'image/svg+xml' }).window.document;
+  } catch {
+    assert.fail(`${filename} must be a well-formed SVG.`);
+  }
+  assert.equal(document.documentElement.localName, 'svg', `${filename} must have an SVG root.`);
+  assert.equal(document.querySelectorAll('script, foreignObject').length, 0);
+  for (const element of document.querySelectorAll('*')) {
+    for (const attribute of ['href', 'xlink:href']) {
+      const value = element.getAttribute(attribute);
+      assert.ok(
+        value === null || value.startsWith('#'),
+        `${filename} must not reference external content: ${value}`,
+      );
+    }
+  }
 }
 
 function verifyFaviconSvg(source) {
@@ -241,13 +288,18 @@ export async function verifyOutput({
   const filePaths = new Set(
     files.map((file) => relative(resolvedDist, file).replaceAll('\\', '/')),
   );
-  const portraitExports = ['assets/portraits/hero-480.webp', 'assets/portraits/hero-960.webp'];
-  const portraitExportStates = portraitExports.map((path) => filePaths.has(path));
-  assert.ok(
-    portraitExportStates.every((exists) => exists === portraitExportStates[0]),
-    'The build must include both portrait exports or neither one.',
-  );
-  const portraitAvailable = portraitExportStates.every(Boolean);
+  for (const removedAsset of ['assets/portraits/hero-480.webp', 'assets/portraits/hero-960.webp']) {
+    assert.ok(!filePaths.has(removedAsset), `Removed asset leaked into dist/: ${removedAsset}.`);
+  }
+  for (const removedAsset of [
+    'assets/social/github-emblem.webp',
+    'assets/social/linkedin-emblem.webp',
+  ]) {
+    assert.ok(
+      !filePaths.has(removedAsset),
+      `Unapproved social mark leaked into dist/: ${removedAsset}.`,
+    );
+  }
   for (const required of [
     'en/index.html',
     'pl/index.html',
@@ -257,6 +309,7 @@ export async function verifyOutput({
     'assets/og/portfolio-cover.png',
     'favicon.svg',
     'favicon.png',
+    'theme-bootstrap.js',
   ]) {
     assert.ok(filePaths.has(required), `Missing dist/${required}.`);
   }
@@ -295,7 +348,7 @@ export async function verifyOutput({
     ![...filePaths].some(
       (path) => path.startsWith('assets-source/') || /hero-source\.(png|jpe?g|webp)$/i.test(path),
     ),
-    'The private portrait source leaked into dist/.',
+    'Private source material leaked into dist/.',
   );
 
   const redirects = await readFile(join(resolvedDist, '_redirects'), 'utf8');
@@ -356,6 +409,16 @@ export async function verifyOutput({
       `${filename} theme-color must match index.html.`,
     );
     assert.equal(document.documentElement.lang, locale, `${filename} has the wrong language.`);
+    assert.equal(
+      document.documentElement.dataset.theme,
+      'nightfall',
+      `${filename} must retain deterministic Nightfall prerender markup.`,
+    );
+    assert.equal(
+      document.documentElement.hasAttribute('data-theme-ready'),
+      false,
+      `${filename} must wait until hydration before presenting the theme control.`,
+    );
     assert.equal(document.querySelectorAll('h1').length, 1, `${filename} must have one h1.`);
     const titles = [...document.querySelectorAll('title')];
     assert.equal(titles.length, 1, `${filename} must have exactly one title.`);
@@ -363,6 +426,13 @@ export async function verifyOutput({
     assert.equal(descriptions.length, 1, `${filename} must have exactly one description.`);
     assert.ok(titles[0].textContent.trim(), `${filename} must have a non-empty title.`);
     assert.ok(tagAttribute(descriptions[0], 'content')?.trim(), `${filename} needs a description.`);
+    assert.match(
+      tagAttribute(descriptions[0], 'content'),
+      locale === 'en'
+        ? /urban mobility and public transport/i
+        : /mobilności miejskiej i transportu publicznego/i,
+      `${filename} description must mention urban mobility and public transport.`,
+    );
     verifyFaviconLinks(html, filename, filePaths);
     assert.match(
       htmlText(html),
@@ -376,6 +446,7 @@ export async function verifyOutput({
     const expectedProjectSlugs = [
       'fraud-detection-platform',
       'stockrescue-ai',
+      'toolycity',
       'chess-project',
       'library',
     ];
@@ -385,7 +456,7 @@ export async function verifyOutput({
     assert.deepEqual(
       renderedProjectSlugs,
       expectedProjectSlugs,
-      `${filename} must contain the same four project cards in the required order.`,
+      `${filename} must contain the same five project cards in the required order.`,
     );
     for (const section of ['projects', 'about', 'technologies', 'after-hours', 'social']) {
       assert.ok(
@@ -394,9 +465,26 @@ export async function verifyOutput({
       );
     }
     assert.match(htmlText(html), locale === 'en' ? /After hours/ : /Po godzinach/);
+    assert.doesNotMatch(
+      htmlText(html),
+      /In development|W trakcie rozwoju/,
+      `${filename} must omit the ToolyCity development status.`,
+    );
+    assert.match(
+      htmlText(html),
+      locale === 'en'
+        ? /designed to integrate public transport data across multiple cities/i
+        : /projektowana z myślą o integracji danych transportu publicznego/i,
+      `${filename} must describe ToolyCity's intended transit scope accurately.`,
+    );
+    assert.ok(
+      !attributeValues(html, 'href').some((href) => href.includes('/ToolyCity/tree/')),
+      `${filename} must omit the ToolyCity foundation branch link.`,
+    );
     for (const repository of [
       'https://github.com/MiloszPodsiadly/fraud-detection-platform',
       'https://github.com/MiloszPodsiadly/StockRescue',
+      'https://github.com/MiloszPodsiadly/ToolyCity',
       'https://github.com/MiloszPodsiadly/chess-project',
       'https://github.com/MiloszPodsiadly/Library',
     ]) {
@@ -418,7 +506,7 @@ export async function verifyOutput({
     assert.equal(
       newTabLinks.length,
       7,
-      `${filename} must render four repository links, two social links and the GitHub hero CTA.`,
+      `${filename} must render five repository links and two social links.`,
     );
     assert.ok(
       !attributeValues(html, 'href').some((href) => href.startsWith('mailto:')),
@@ -434,66 +522,82 @@ export async function verifyOutput({
       placeholderPattern,
       `${filename} contains a placeholder production domain.`,
     );
-    assert.ok(
-      html.includes(`data-portrait-available="${portraitAvailable}"`),
-      `${filename} has a portrait availability flag inconsistent with the built assets.`,
+    assert.doesNotMatch(
+      html,
+      /data-portrait-available|hero-portrait|\/assets\/portraits\//i,
+      `${filename} must not contain portrait markup or portrait asset references.`,
     );
-    if (portraitAvailable) {
-      assert.ok(
-        attributeValues(html, 'src').includes('/assets/portraits/hero-960.webp'),
-        `${filename} is missing the high-resolution portrait source.`,
-      );
-      assert.ok(
-        attributeValues(html, 'srcset').some((value) =>
-          value.includes('/assets/portraits/hero-480.webp 480w'),
-        ),
-        `${filename} is missing the responsive portrait source set.`,
-      );
-      assert.ok(
-        attributeValues(html, 'alt').some((value) => value.trim().length > 0),
-        `${filename} portrait must have localized alternative text.`,
-      );
-    } else {
-      assert.doesNotMatch(
-        html,
-        /class=["']hero-portrait["']/i,
-        `${filename} should use the scene fallback.`,
-      );
-    }
     checkLinks(html, filename, filePaths);
 
-    const projectArtworkSources = attributeValues(html, 'src').filter((src) =>
-      src.startsWith('/assets/projects/'),
+    for (const themeId of ['nightfall', 'quiet-studio']) {
+      const artworkSources = styleAssetValues(html, '.theme-art', `--art-${themeId}`);
+      assert.ok(artworkSources.length > 0, `${filename} is missing ${themeId} artwork.`);
+      for (const source of artworkSources) {
+        const relativeAsset = source.slice(1);
+        assert.ok(
+          filePaths.has(relativeAsset),
+          `${filename} references missing ${themeId} artwork ${source}.`,
+        );
+        const image = await readFile(join(resolvedDist, relativeAsset));
+        verifyLocalArtwork(image, relativeAsset);
+      }
+      const socialArtworkSources = styleAssetValues(html, '.social-brand-mark', `--art-${themeId}`);
+      assert.equal(
+        socialArtworkSources.length,
+        2,
+        `${filename} must include two local ${themeId} social marks.`,
+      );
+      assert.ok(
+        socialArtworkSources.every((source) => source.startsWith('/assets/social/')),
+        `${filename} has an unexpected ${themeId} social mark path.`,
+      );
+    }
+
+    const projectArtworkSources = styleAssetValues(
+      html,
+      '.project-card-illustration',
+      '--art-nightfall',
     );
     assert.equal(
       projectArtworkSources.length,
-      4,
-      `${filename} must include four local project illustrations.`,
+      5,
+      `${filename} must include five local project illustrations.`,
     );
     for (const source of projectArtworkSources) {
+      assert.ok(
+        source.startsWith('/assets/projects/'),
+        `${filename} references unexpected Nightfall project artwork ${source}.`,
+      );
       assert.ok(
         filePaths.has(source.slice(1)),
         `${filename} references missing project artwork ${source}.`,
       );
     }
 
-    const scriptSources = attributeValues(html, 'src');
+    const scriptElements = [...document.querySelectorAll('script')];
+    const scriptSources = scriptElements
+      .filter((script) => script.hasAttribute('src'))
+      .map((script) => script.getAttribute('src'));
     assert.ok(
       scriptSources.some((src) => /^\/assets\/[\w-]+-[\w-]{6,}\.js$/.test(src)),
       `${filename} is missing a hashed local client script.`,
     );
+    assert.equal(
+      scriptSources.filter((src) => src === '/theme-bootstrap.js').length,
+      1,
+      `${filename} must include exactly one approved local theme bootstrap.`,
+    );
     for (const src of scriptSources) {
       assert.ok(
-        src.startsWith('/assets/'),
+        src === '/theme-bootstrap.js' || /^\/assets\/[\w-]+-[\w-]{6,}\.js$/.test(src),
         `${filename} references a remote or unexpected script: ${src}`,
       );
       assert.ok(filePaths.has(src.slice(1)), `${filename} references missing script ${src}.`);
     }
-    const scriptElements = [...document.querySelectorAll('script')];
     assert.equal(
       scriptElements.length,
-      2,
-      `${filename} must contain one data script and one client module.`,
+      3,
+      `${filename} must contain one data script and one client module, plus one theme bootstrap.`,
     );
     assert.equal(
       scriptElements.filter((script) => script.type === 'application/ld+json').length,
@@ -505,6 +609,32 @@ export async function verifyOutput({
         .length,
       1,
       `${filename} must contain one external local client module.`,
+    );
+    const themeBootstrap = scriptElements.find(
+      (script) => script.getAttribute('src') === '/theme-bootstrap.js',
+    );
+    assert.ok(themeBootstrap, `${filename} is missing its theme bootstrap.`);
+    assert.equal(
+      themeBootstrap.getAttribute('type'),
+      null,
+      `${filename} theme bootstrap must be classic.`,
+    );
+    assert.equal(
+      themeBootstrap.hasAttribute('async'),
+      false,
+      `${filename} theme bootstrap must be synchronous.`,
+    );
+    assert.equal(
+      themeBootstrap.hasAttribute('defer'),
+      false,
+      `${filename} theme bootstrap must run before paint.`,
+    );
+    const headChildren = [...document.head.children];
+    const firstStylesheet = document.querySelector('link[rel~="stylesheet"][href]');
+    assert.ok(
+      firstStylesheet &&
+        headChildren.indexOf(themeBootstrap) < headChildren.indexOf(firstStylesheet),
+      `${filename} theme bootstrap must run before its stylesheets.`,
     );
     const stylesheets = [...document.querySelectorAll('link[rel~="stylesheet"][href]')].map(
       (link) => link.getAttribute('href'),
@@ -625,6 +755,16 @@ export async function verifyOutput({
   );
   const notFound = await readFile(join(resolvedDist, '404.html'), 'utf8');
   const notFoundDocument = htmlDocument(notFound);
+  assert.equal(
+    notFoundDocument.documentElement.getAttribute('data-theme'),
+    'nightfall',
+    '404.html must retain its static Nightfall palette.',
+  );
+  assert.equal(
+    notFoundDocument.querySelectorAll('script').length,
+    0,
+    '404.html stays static Nightfall and does not restore theme preferences.',
+  );
   verifyFaviconLinks(notFound, '404.html', filePaths);
   assert.equal(
     themeColor(notFound, '404.html'),

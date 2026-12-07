@@ -2,7 +2,6 @@ import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build as viteBuild } from 'vite';
-import { getPortraitAvailability } from './portrait-assets.mjs';
 import { escapeHtml } from '../src/lib/html.mjs';
 import { validateSiteOrigin } from '../src/lib/site-url.mjs';
 
@@ -11,7 +10,6 @@ const distDirectory = resolve(process.env.PORTFOLIO_DIST_DIR ?? join(root, 'dist
 const clientEntry = join(root, 'src', 'entry-client.tsx');
 const serverEntry = join(root, 'src', 'entry-server.tsx');
 const siteOrigin = validateSiteOrigin(process.env.SITE_URL);
-const portraitAvailable = await getPortraitAvailability(join(root, 'public'));
 
 function stylesheetLinks(assets) {
   return (assets.css ?? [])
@@ -45,7 +43,7 @@ function robotsTxt(siteOrigin) {
   return `${lines.join('\n')}\n`;
 }
 
-function pageShell(locale, renderedPage, assets, siteOrigin, hasPortrait) {
+function pageShell(locale, renderedPage, assets, siteOrigin) {
   const styles = stylesheetLinks(assets);
   const robots = siteOrigin ? '' : '    <meta name="robots" content="noindex, nofollow" />\n';
   const canonical = siteOrigin
@@ -60,11 +58,12 @@ function pageShell(locale, renderedPage, assets, siteOrigin, hasPortrait) {
     : '';
 
   return `<!doctype html>
-<html lang="${locale}">
+<html lang="${locale}" data-theme="nightfall">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#070D20" />
+    <script src="/theme-bootstrap.js"></script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
 ${robots}${renderedPage.seoHtml}
@@ -73,7 +72,7 @@ ${renderedPage.structuredDataHtml}
 ${canonical ? `${canonical}\n` : ''}${styles ? `${styles}\n` : ''}    <script type="module" crossorigin src="/${escapeHtml(assets.file)}"></script>
   </head>
   <body>
-    <div id="root" data-locale="${locale}" data-portrait-available="${hasPortrait}">${renderedPage.html}</div>
+    <div id="root" data-locale="${locale}">${renderedPage.html}</div>
   </body>
 </html>
 `;
@@ -136,16 +135,12 @@ try {
   );
 
   for (const locale of ['en', 'pl']) {
-    const renderedPage = serverModule.render(locale, portraitAvailable, siteOrigin);
+    const renderedPage = serverModule.render(locale, siteOrigin);
     const output = join(distDirectory, locale, 'index.html');
     await import('node:fs/promises').then(({ mkdir }) =>
       mkdir(join(distDirectory, locale), { recursive: true }),
     );
-    await writeFile(
-      output,
-      pageShell(locale, renderedPage, clientAssets, siteOrigin, portraitAvailable),
-      'utf8',
-    );
+    await writeFile(output, pageShell(locale, renderedPage, clientAssets, siteOrigin), 'utf8');
   }
 
   await writeFile(join(distDirectory, 'robots.txt'), robotsTxt(siteOrigin), 'utf8');

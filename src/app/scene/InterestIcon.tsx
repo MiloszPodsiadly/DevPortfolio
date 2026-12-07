@@ -1,15 +1,13 @@
 import type { AfterHoursItemId } from '../../locales';
+import { THEME_ASSETS } from '../../theme/theme';
+import { ThemeArtwork } from './ThemeArtwork';
 
 export function InterestIcon({ kind }: { kind: AfterHoursItemId }) {
   return (
-    <img
+    <ThemeArtwork
       className="interest-illustration"
-      src={`/assets/interests/${kind}.webp`}
-      alt=""
-      width={384}
-      height={384}
-      decoding="async"
-      aria-hidden="true"
+      nightfallAsset={THEME_ASSETS.nightfall.interests[kind]}
+      quietStudioAsset={THEME_ASSETS['quiet-studio'].interests[kind]}
     />
   );
 }
